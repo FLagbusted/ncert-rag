@@ -1,0 +1,195 @@
+"""Cited answers and CBSE-pattern question papers, with a copy guard."""
+from __future__ import annotations
+
+import json
+import re
+
+from .embed import tokenize
+
+ANSWER_SYSTEM = (
+    "You help CBSE teachers and students. Answer ONLY from the numbered sources. "
+    "Write in your own words; do not copy sentences. After each claim add the source tag in "
+    "square brackets, e.g. [S3]. If the sources do not cover the question, reply "
+    "exactly: Not covered in the indexed books. Answer in the language of the question."
+)
+
+PAPER_SYSTEM = (
+    "You write ORIGINAL exam questions for CBSE schools from the numbered sources. "
+    "Never copy sentences from the sources; test understanding and application. "
+    'Return JSON only: {"questions": [{"question": str, "options": [str]|null, '
+    '"answer": str, "citations": [source_tag]}]}. Every question must cite at least one '
+    "source tag from the list, e.g. \"S2\". Write formulas in plain text with Unicode symbols "
+    "(ρ, ×, ½, v², Δx), never LaTeX or backslashes."
+)
+
+# What each blueprint `type` means; without this a small model writes MCQs for every section
+TYPE_SPECS = {
+    "mcq": "Multiple choice: exactly 4 options in `options`; `answer` is the correct option text.",
+    "assertion_reason": (
+        'Put both lines in `question`: "Assertion (A): ...\\nReason (R): ...". `options` is '
+        "null (the paper prints the standard four CBSE options); `answer` is a, b, c or d."),
+    "short": ("Short answer, no options (`options` null). Ask something answerable in 3-5 "
+              "lines; `answer` is a model answer with the marking points."),
+    "long": ("Long answer, no options (`options` null). Ask for an explanation, derivation or "
+             "comparison; `answer` lists the marking points, one per mark."),
+    "case_based": (
+        "Case-based, no options (`options` null). `question` is your own short real-life "
+        "scenario followed by sub-questions (i), (ii), (iii) with their marks adding up to "
+        "MARKS_EACH; `answer` answers each sub-question."),
+}
+AR_OPTIONS = [
+    "Both A and R are true and R is the correct explanation of A.",
+    "Both A and R are true but R is not the correct explanation of A.",
+    "A is true but R is false.",
+    "A is false but R is true.",
+]
+
+
+QUERY_TRANSLATE_SYSTEM = (
+    "Translate this school student's question into English for a textbook search. "
+    "Use the standard English science/maths terms. Output only the translation.")
+_DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def search_query(question: str, llm) -> str:
+    """Hindi questions over English-medium books: multilingual embeddings miss technical
+    terms (प्रकाश संश्लेषण lands on 'light'), so search with an English rendering of the
+    question too. Only the question is translated, never book text."""
+    if not _DEVANAGARI.search(question):
+        return question
+    return f"{llm.complete(QUERY_TRANSLATE_SYSTEM, question).strip()} {question}"
+
+
+def source_tags(hits: list[dict]) -> dict[str, dict]:
+    """Short tags S1..Sn stand in for chunk ids in prompts: small local models mangle long
+    ids like ncert/class11/.../keph2_2026-27/ch08#0005 when copying them back."""
+    return {f"S{i}": h for i, h in enumerate(hits, 1)}
+
+
+def cited_tags(text: str, by_tag: dict) -> list[str]:
+    """Tags cited in square brackets, in order, e.g. "[S1]" or "[S2, S5]"."""
+    found = (t for group in re.findall(r"\[([^\]]*)\]", text)
+             for t in re.findall(r"\bS\d+\b", group))
+    return list(dict.fromkeys(t for t in found if t in by_tag))
+
+
+def format_sources(hits: list[dict]) -> str:
+    lines = []
+    for tag, h in source_tags(hits).items():
+        where = f"{h.get('book_code')} ch{h.get('chapter')} p{','.join(map(str, h.get('pages', [])))}"
+        body = h.get("text") or "(text not stored; cite by page only)"
+        lines.append(f"[{tag}] ({where}) {body}")
+    return "\n".join(lines)
+
+
+def citation_label(hit: dict) -> str:
+    pages = hit.get("pages", [])
+    pg = f"p. {pages[0]}" if len(pages) == 1 else f"pp. {pages[0]}–{pages[-1]}" if pages else ""
+    return (f"{hit.get('publisher', '').upper()} Class {hit.get('class')} "
+            f"{str(hit.get('subject', '')).title()} ({hit.get('medium')}, {hit.get('edition')}), "
+            f"Ch. {hit.get('chapter')}, {pg}").strip(", ")
+
+
+def longest_shared_run(candidate: str, source: str) -> int:
+    """Length of the longest run of consecutive words shared by candidate and source."""
+    a, b = tokenize(candidate), tokenize(source)
+    if not a or not b:
+        return 0
+    best, prev = 0, [0] * (len(b) + 1)
+    for x in a:
+        cur = [0] * (len(b) + 1)
+        for j, y in enumerate(b, 1):
+            if x == y:
+                cur[j] = prev[j - 1] + 1
+                best = max(best, cur[j])
+        prev = cur
+    return best
+
+
+def _parse_json(raw: str) -> dict:
+    m = re.search(r"\{.*\}", raw, re.S)
+    return json.loads(m.group(0) if m else raw)
+
+
+STRICT_RETRY = ("Your previous draft copied a long passage from the sources. Rewrite the "
+                "answer fully in your own words, shorter, keeping the source ids.")
+
+
+def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12) -> dict:
+    if not hits:
+        return {"answer": "Not covered in the indexed books.", "citations": [], "guarded": False}
+    by_tag = source_tags(hits)
+    labels_all = [citation_label(h) for h in hits[:3]]
+    source_text = " ".join(h.get("text", "") for h in hits)
+    prompt = f"SOURCES:\n{format_sources(hits)}\n\nQUESTION: {question}"
+    text = llm.complete(ANSWER_SYSTEM, prompt)
+    if source_text and longest_shared_run(text, source_text) >= max_shared_words:
+        text = llm.complete(ANSWER_SYSTEM + " " + STRICT_RETRY, prompt)
+        if longest_shared_run(text, source_text) >= max_shared_words:
+            # still copying: give pointers instead of text
+            return {"answer": "Please read the pages cited below.",
+                    "citations": labels_all, "guarded": True}
+    labels = [f"[{t}] {citation_label(by_tag[t])}" for t in cited_tags(text, by_tag)]
+    return {"answer": text, "citations": labels, "guarded": False}
+
+
+def generate_section(section: dict, hits: list[dict], llm, max_shared_words: int = 12,
+                     retries: int = 2, avoid: list[str] | None = None) -> list[dict]:
+    """`avoid`: questions already set in earlier sections, so topics are not repeated."""
+    by_tag = source_tags(hits)
+    source_text = " ".join(h.get("text", "") for h in hits)
+    accepted: list[dict] = []
+    for _ in range(retries + 1):
+        need = section["count"] - len(accepted)
+        if need <= 0:
+            break
+        done = (avoid or []) + [q["question"] for q in accepted]
+        prompt = (f"SECTION TYPE={section['type']} COUNT={need} MARKS_EACH={section['marks_each']}\n"
+                  f"{TYPE_SPECS.get(section['type'], '')}\n"
+                  + ("DO NOT REPEAT THESE TOPICS:\n" + "\n".join(f"- {d[:120]}" for d in done)
+                     + "\n" if done else "")
+                  + f"SOURCES:\n{format_sources(hits)}")
+        try:
+            items = _parse_json(llm.complete(PAPER_SYSTEM, prompt)).get("questions", [])
+        except (json.JSONDecodeError, AttributeError):
+            continue
+        for q in items:
+            cites = [t for t in dict.fromkeys(str(c).strip("[] ") for c in q.get("citations") or [])
+                     if t in by_tag]
+            if not cites:
+                continue  # unsupported question: drop
+            if source_text and longest_shared_run(q["question"], source_text) >= max_shared_words:
+                continue  # copied from the book: drop
+            q["citations"] = [citation_label(by_tag[t]) for t in cites]
+            q["marks"] = section["marks_each"]
+            if section["type"] == "assertion_reason":
+                q["options"] = AR_OPTIONS
+            elif section["type"] != "mcq":
+                q["options"] = None
+            accepted.append(q)
+    return accepted[: section["count"]]
+
+
+def render_paper(blueprint: dict, sections: dict[str, list[dict]]) -> tuple[str, str]:
+    total = sum(q["marks"] for qs in sections.values() for q in qs)
+    head = (f"# {blueprint['name']}\n\nClass {blueprint['class']} · "
+            f"{blueprint['subject'].title()} · Time: {blueprint['duration_minutes']} min · "
+            f"Maximum marks: {total}\n")
+    paper, key, n = [head], [f"# Answer key — {blueprint['name']}\n"], 0
+    for sec in blueprint["sections"]:
+        qs = sections.get(sec["id"], [])
+        paper.append(f"\n## Section {sec['id']}: {sec['title']}\n")
+        key.append(f"\n## Section {sec['id']}\n")
+        if len(qs) < sec["count"]:
+            paper.append(f"_Only {len(qs)} of {sec['count']} questions passed checks; "
+                         "add the rest manually._\n")
+        for q in qs:
+            n += 1
+            paper.append(f"{n}. {q['question']} ({q['marks']})")
+            for letter, opt in zip("abcd", q.get("options") or []):
+                paper.append(f"   ({letter}) {opt}")
+            ans = q["answer"]
+            if isinstance(ans, list):  # marking points
+                ans = "\n" + "\n".join(f"   - {a}" for a in ans)
+            key.append(f"{n}. {ans}\n   _Source: {'; '.join(q['citations'])}_")
+    return "\n".join(paper) + "\n", "\n".join(key) + "\n"

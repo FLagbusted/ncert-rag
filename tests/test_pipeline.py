@@ -1,0 +1,168 @@
+"""End-to-end test on a synthetic, invented chapter (no textbook content)."""
+from pathlib import Path
+
+import pymupdf
+import pytest
+
+from ncert_rag.config import Tenant
+from ncert_rag.embed import HashingEmbedder
+from ncert_rag.extract import looks_garbled
+from ncert_rag.generate import generate_section, longest_shared_run, render_paper
+from ncert_rag.index import Index
+from ncert_rag.llm import EchoLLM
+from ncert_rag.paths import is_allowed, parse_source_path
+from ncert_rag.pipeline import ingest
+
+SETTINGS = {"chunking": {"target_words": 60, "overlap_words": 10},
+            "embedding": {"backend": "hashing"}, "index": {"store_chunk_text": True}}
+ALLOW = {"allow": ["*/class*/english/*/*/ch*.pdf"], "deny": ["*rd-sharma*"],
+         "default_bases": ["written_permission", "open_licence"],
+         "publishers": {"ncert": {"allowed_bases": ["school_own_copy", "written_permission"]}}}
+BASIS_OWN = "basis: school_own_copy\ndeclared_by: Principal\ndate: 2026-10-24\n"
+
+PAGES = [
+    ("6.1 Invented Topic: Glow Plants\nGlow plants store light during the day in tiny "
+     "lantern cells and release it slowly at night. " * 3, 41),
+    ("6.2 Lantern Cells\nLantern cells contain a pigment called lumorin that absorbs "
+     "blue light and stores it as chemical energy for later use. " * 3
+     + "\nFig. 6.3 Lantern cell under a microscope\n"
+     + "EXERCISES\n1. Zorblat quizzle question that must never be indexed.", 42),
+]
+
+
+def make_pdf(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = pymupdf.open()
+    for text, printed in PAGES:
+        page = doc.new_page()
+        page.insert_textbox(pymupdf.Rect(50, 50, 550, 700), text, fontsize=11)
+        page.insert_text((300, 800), str(printed), fontsize=10)
+    doc.save(path)
+
+
+@pytest.fixture
+def tenant(tmp_path):
+    t = Tenant("test-school", tmp_path / "test-school")
+    t.init()
+    src = t.dir("sources")
+    make_pdf(src / "ncert/class10/english/science/xxsc1_2026-27/ch06.pdf")
+    (src / "ncert/LICENCE_BASIS.yaml").write_text(BASIS_OWN)
+    (src / "ncert/class10/english/maths/rd-sharma_2026-27").mkdir(parents=True)
+    (src / "ncert/class10/english/maths/rd-sharma_2026-27/ch01.pdf").write_bytes(b"x")
+    # A private publisher's class 6 book, declared as "own copy": must be refused
+    make_pdf(src / "privatepub/class06/english/science/sci6_2026-27/ch01.pdf")
+    (src / "privatepub/LICENCE_BASIS.yaml").write_text(BASIS_OWN)
+    return t
+
+
+def test_path_parsing_and_allowlist():
+    d = parse_source_path("ncert/class10/hindi/science/jhsc1_2026-27/ch06.pdf")
+    assert (d.cls, d.medium, d.chapter, d.edition) == (10, "hindi", 6, "2026-27")
+    with pytest.raises(ValueError):
+        parse_source_path("ncert/class10/science/ch6.pdf")
+    assert not is_allowed("ncert/class10/english/maths/rd-sharma_2026-27/ch01.pdf", ALLOW)
+
+
+def test_garbled_hindi_detection():
+    assert looks_garbled("Hkkjr ,d fo'kky ns'k gS ftlesa vusd jkT; gSa vkSj lHkh yksx jgrs gSa", "hindi")
+    assert not looks_garbled("भारत एक विशाल देश है जिसमें अनेक राज्य हैं और सभी लोग मिलकर रहते हैं", "hindi")
+
+
+def test_ingest_search_and_paper(tenant):
+    stats = ingest(tenant, SETTINGS, ALLOW, log=lambda *_: None)
+    assert stats["docs"] == 1 and stats["chunks"] >= 2
+    assert any("rd-sharma" in p for p in stats["problems"])  # blocked
+    assert any("privatepub" in p and "not accepted" in p for p in stats["problems"])
+
+    prov = (tenant.dir("logs") / "provenance.jsonl").read_text()
+    assert '"sha256"' in prov and "school_own_copy" in prov and "privatepub" not in prov
+    chunk_text = " ".join(p.read_text() for p in tenant.dir("chunks").rglob("*.jsonl"))
+    assert "Zorblat" not in chunk_text and "microscope" not in chunk_text  # exercises, captions
+
+    idx = Index.load(tenant.dir("index"))
+    emb = HashingEmbedder()
+    hits = idx.search("What pigment do lantern cells contain?", emb, top_k=3,
+                      filters={"class": 10, "subject": "science"})
+    assert hits and hits[0]["section"].startswith("6.2")
+    assert 42 in hits[0]["pages"]  # printed page number, for citation
+    assert idx.search("anything", emb, filters={"class": 12}) == []  # filter respected
+
+    sec = {"id": "C", "title": "Short answer", "type": "short", "count": 2, "marks_each": 3}
+    qs = generate_section(sec, hits, EchoLLM())
+    assert len(qs) == 2 and all(q["citations"] for q in qs)
+    paper, key = render_paper({"name": "T", "class": 10, "subject": "science",
+                               "duration_minutes": 30, "sections": [sec]}, {"C": qs})
+    assert "Maximum marks: 6" in paper and "p. 4" in key
+
+
+def test_copy_guard_rejects_copied_question():
+    src = "Lantern cells contain a pigment called lumorin that absorbs blue light and stores it"
+    assert longest_shared_run("Why do " + src.lower() + "?", src) >= 12
+    assert longest_shared_run("Name the pigment in lantern cells.", src) < 12
+
+
+def test_private_publisher_with_written_permission(tmp_path):
+    from ncert_rag.paths import check_basis
+    ok = {"basis": "written_permission", "reference": "Letter 12/2026", "declared_by": "P",
+          "date": "2026-10-24"}
+    assert check_basis("privatepub", ok, ALLOW) is None
+    assert "reference" in check_basis("privatepub", {**ok, "reference": ""}, ALLOW)
+    assert "missing" in check_basis("ncert", None, ALLOW)
+
+
+def test_answer_copy_guard():
+    from ncert_rag.generate import answer
+    hit = {"chunk_id": "ncert/x#0000", "publisher": "ncert", "class": 10, "subject": "science",
+           "medium": "english", "edition": "2026-27", "chapter": 6, "pages": [42],
+           "text": "Lantern cells contain a pigment called lumorin that absorbs blue light "
+                   "and stores it as chemical energy for later use"}
+
+    class Copier:
+        def complete(self, system, user):
+            return hit["text"] + " [S1]"
+
+    out = answer("What is lumorin?", [hit], Copier())
+    assert out["guarded"] and "p. 42" in out["citations"][0]
+    assert "lumorin" not in out["answer"]
+
+
+def test_text_free_index(tmp_path):
+    chunks = [{"chunk_id": "a#0000", "class": 10, "subject": "s", "medium": "english",
+               "chapter": 1, "pages": [5], "text": "alpha beta gamma"}]
+    idx = Index.build(chunks, HashingEmbedder(), store_text=False)
+    idx.save(tmp_path)
+    assert "alpha" not in (tmp_path / "meta.jsonl").read_text()
+    assert Index.load(tmp_path).search("alpha", HashingEmbedder())[0]["pages"] == [5]
+
+
+def test_bm25_zero_scores_get_no_rank():
+    # query shares no words with any chunk: ranking must come from the dense side alone
+    chunks = [{"chunk_id": f"a#{i:04d}", "class": 10, "pages": [i], "text": t}
+              for i, t in enumerate(["alpha beta", "gamma delta", "epsilon zeta"])]
+    idx = Index.build(chunks, HashingEmbedder())
+
+    class Fixed:
+        def encode(self, texts):
+            return idx.vectors[[2]]
+    assert idx.search("कुछ भी", Fixed(), top_k=1)[0]["chunk_id"] == "a#0002"
+
+
+def test_answer_collects_grouped_citations():
+    from ncert_rag.generate import answer
+    hits = [{"chunk_id": f"ncert/x#000{i}", "publisher": "ncert", "class": 10, "chapter": 6,
+             "pages": [40 + i], "text": "short"} for i in range(2)]
+
+    class Grouped:
+        def complete(self, system, user):
+            return "A claim [S1, S2]. Slits S3 and S1 outside brackets are not citations."
+    assert len(answer("q", hits, Grouped())["citations"]) == 2
+
+
+def test_krutidev_conversion():
+    from ncert_rag.krutidev import krutidev_to_unicode, looks_like_krutidev
+    src = ("Hkk\"kk dks dksbZ x<+rk ugha] og rks gok&ikuh dh rjg lgt Hkko ls cg ldrh gSA "
+           "osQ fiQj fo|kFkhZ dk;ZØe vkn'kks± ¯gnqLrku")
+    assert looks_like_krutidev(src) and not looks_like_krutidev("Reprint 2026-27 plain English text here ok")
+    assert krutidev_to_unicode(src) == ("भाषा को कोई गढ़ता नहीं, वह तो हवा-पानी की तरह सहज भाव से "
+                                        "बह सकती है। के फिर विद्यार्थी कार्यक्रम आदर्शों हिंदुस्तान")
+    assert krutidev_to_unicode("Reprint 2026-27") == "Reprint 2026-27"

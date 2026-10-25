@@ -1,0 +1,170 @@
+"""Command line: init | import-ncert | check | ingest | ask | paper | eval"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from .config import REPO_ROOT, Tenant, load_settings, load_yaml
+from .embed import get_embedder
+from .generate import answer, generate_section, render_paper, search_query
+from .index import Index
+from .llm import get_llm
+from .ncert_import import apply_import, plan_import
+from .paths import BASIS_FILE, scan_sources
+from .pipeline import ingest
+
+
+def _ctx(args):
+    settings = load_settings(args.settings)
+    tenant = Tenant.from_settings(args.tenant, settings)
+    allowlist = load_yaml(args.allowlist)
+    return settings, tenant, allowlist
+
+
+def cmd_init(args):
+    _, tenant, _ = _ctx(args)
+    tenant.init()
+    print(f"Created {tenant.root}\nPut PDFs under {tenant.dir('sources')}/"
+          "<publisher>/class<NN>/<medium>/<subject>/<book_code>_<YYYY-YY>/ch<NN>.pdf\n"
+          "and add sources/<publisher>/LICENCE_BASIS.yaml "
+          "(template: config/LICENCE_BASIS.example.yaml)")
+
+
+def cmd_import_ncert(args):
+    _, tenant, _ = _ctx(args)
+    tenant.init()
+    plan, notes = plan_import(Path(args.dataset), args.edition)
+    for n in notes:
+        print(f"  {n}")
+    if args.dry_run:
+        print(f"{len(plan)} chapter file(s) would be imported")
+        return
+    n = apply_import(plan, tenant.dir("sources"), copy=args.copy)
+    print(f"{'Copied' if args.copy else 'Linked'} {n} chapter file(s) into {tenant.dir('sources')}")
+    basis = tenant.dir("sources") / "ncert" / BASIS_FILE
+    if not basis.exists():
+        print(f"  !! no {basis}: copy config/LICENCE_BASIS.example.yaml there and fill it in "
+              "before running ingest")
+
+
+def cmd_check(args):
+    _, tenant, allowlist = _ctx(args)
+    docs, problems = scan_sources(tenant.dir("sources"), allowlist)
+    for d in docs:
+        print(f"  ok  {d.rel_path}")
+    for p in problems:
+        print(f"  !!  {p}")
+    print(f"{len(docs)} file(s) ready, {len(problems)} problem(s)")
+    return 1 if problems and not docs else 0
+
+
+def cmd_ingest(args):
+    settings, tenant, allowlist = _ctx(args)
+    stats = ingest(tenant, settings, allowlist)
+    print(json.dumps({k: v for k, v in stats.items() if k != "problems"}))
+
+
+def _filters(args):
+    f = {"class": args.cls, "subject": args.subject, "medium": args.medium}
+    if getattr(args, "chapters", None):
+        f["chapter"] = args.chapters
+    return f
+
+
+def cmd_ask(args):
+    settings, tenant, _ = _ctx(args)
+    idx, emb, llm = Index.load(tenant.dir("index")), get_embedder(settings), get_llm(settings)
+    r = settings.get("retrieval", {})
+    query = search_query(args.question, llm) if args.medium != "hindi" else args.question
+    hits = idx.search(query, emb, r.get("top_k", 6), r.get("rrf_k", 60), _filters(args))
+    out = answer(args.question, hits, llm,
+                 settings.get("copy_guard", {}).get("max_shared_words", 12))
+    print(out["answer"])
+    for c in out["citations"]:
+        print(f"  - {c}")
+
+
+def cmd_paper(args):
+    settings, tenant, _ = _ctx(args)
+    bp = load_yaml(args.blueprint)
+    idx, emb, llm = Index.load(tenant.dir("index")), get_embedder(settings), get_llm(settings)
+    filters = {"class": bp["class"], "subject": bp["subject"], "medium": bp["medium"],
+               "chapter": args.chapters}
+    guard = settings.get("copy_guard", {}).get("max_shared_words", 12)
+    sections = {}
+    for sec in bp["sections"]:
+        hits = idx.search(f"{sec['title']} {bp['subject']} key concepts", emb,
+                          top_k=max(6, sec["count"] * 2), filters=filters)
+        asked = [q["question"] for qs in sections.values() for q in qs]
+        sections[sec["id"]] = generate_section(sec, hits, llm, guard, avoid=asked)
+    paper, key = render_paper(bp, sections)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = tenant.dir("outputs")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"paper-{stamp}.md").write_text(paper, encoding="utf-8")
+    (out / f"answer-key-{stamp}.md").write_text(key, encoding="utf-8")
+    print(f"Wrote {out / f'paper-{stamp}.md'} and answer key")
+
+
+def cmd_eval(args):
+    """Gold file lines: {"question": str, "class": 10, "subject": "science",
+    "medium": "english", "chapter": 6, "expected_pages": [98, 99]}"""
+    settings, tenant, _ = _ctx(args)
+    idx, emb = Index.load(tenant.dir("index")), get_embedder(settings)
+    gold = [json.loads(l) for l in open(args.gold, encoding="utf-8") if l.strip()]
+    hit = 0
+    for g in gold:
+        res = idx.search(g["question"], emb, args.k, filters={
+            "class": g["class"], "subject": g["subject"], "medium": g["medium"]})
+        ok = any(r.get("chapter") == g["chapter"] and set(r["pages"]) & set(g["expected_pages"])
+                 for r in res)
+        hit += ok
+        if not ok:
+            print(f"  miss: {g['question'][:70]}")
+    print(f"hit@{args.k}: {hit}/{len(gold)} = {hit / max(1, len(gold)):.2%}")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="ncert-rag")
+    p.add_argument("--settings", default=REPO_ROOT / "config" / "settings.yaml")
+    p.add_argument("--allowlist", default=REPO_ROOT / "config" / "allowlist.yaml")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, **kw):
+        sp = sub.add_parser(name, **kw)
+        sp.add_argument("--tenant", required=True)
+        sp.set_defaults(fn=fn)
+        return sp
+
+    add("init", cmd_init)
+    sp = add("import-ncert", cmd_import_ncert,
+             help="map raw ncert.nic.in downloads (kech201.pdf...) into the tenant layout")
+    sp.add_argument("dataset", help="folder with the downloaded PDFs (searched recursively)")
+    sp.add_argument("--edition", default="2026-27", help="used when the PDF shows no reprint year")
+    sp.add_argument("--copy", action="store_true", help="copy files instead of symlinking")
+    sp.add_argument("--dry-run", action="store_true")
+    add("check", cmd_check)
+    add("ingest", cmd_ingest)
+    for name, fn in (("ask", cmd_ask),):
+        sp = add(name, fn)
+        sp.add_argument("question")
+        sp.add_argument("--class", dest="cls", type=int)
+        sp.add_argument("--subject")
+        sp.add_argument("--medium")
+        sp.add_argument("--chapters", type=int, nargs="*")
+    sp = add("paper", cmd_paper)
+    sp.add_argument("--blueprint", required=True)
+    sp.add_argument("--chapters", type=int, nargs="+", required=True)
+    sp = add("eval", cmd_eval)
+    sp.add_argument("--gold", required=True)
+    sp.add_argument("-k", type=int, default=5)
+
+    args = p.parse_args(argv)
+    return args.fn(args) or 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,33 @@
+data_root: data/tenants
+
+chunking:
+  target_words: 220
+  overlap_words: 40
+
+index:
+  # false = keep only vectors + page pointers; answers cite pages instead of quoting text
+  store_chunk_text: true
+
+embedding:
+  # "bge-m3" (multilingual, recommended) or "hashing" (offline/testing only)
+  backend: bge-m3
+  model: BAAI/bge-m3
+  fp16: true        # GPU only
+
+retrieval:
+  top_k: 6
+  rrf_k: 60
+
+llm:
+  # "anthropic", "ollama" or "echo" (testing)
+  provider: ollama
+  anthropic_model: claude-sonnet-5-5
+  ollama_url: http://localhost:11434
+  ollama_model: gemma4:12b
+  num_ctx: 16384      # must fit all retrieved chunks; Ollama's default truncates silently
+  temperature: 0.3
+  think: false        # true = model reasons first: maybe better papers, ~10x slower
+
+copy_guard:
+  # reject generated text that shares this many consecutive words with the source
+  max_shared_words: 12

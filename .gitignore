@@ -1,0 +1,8 @@
+# Textbook files and derived data never leave the school's machine
+data/
+*.pdf
+__pycache__/
+.pytest_cache/
+.env
+Dataset/
+.venv/

@@ -1,0 +1,24 @@
+# Two gates decide whether a file is ingested:
+#  1. its path must match an `allow` glob and no `deny` glob;
+#  2. its publisher folder must contain a LICENCE_BASIS.yaml whose `basis` is one of
+#     that publisher's `allowed_bases` below (default: `default_bases`).
+#
+# Bases:
+#   school_own_copy    - the school downloaded/bought the book itself and uses it for its
+#                        own enrolled students (classroom-instruction defence; NCERT only)
+#   written_permission - the publisher gave written permission (attach the reference)
+#   open_licence       - the material carries a licence allowing this use (e.g. CC BY, CC BY-SA)
+allow:
+  - "*/class*/english/*/*/ch*.pdf"
+  - "*/class*/hindi/*/*/ch*.pdf"
+  - "*/class*/sanskrit/*/*/ch*.pdf"
+deny:
+  # Privately published reference books: never, unless the publisher licenses them
+  - "*rd-sharma*"
+  - "*hc-verma*"
+  - "*lakhmir*"
+
+default_bases: [written_permission, open_licence]   # e.g. Oxford, S. Chand, Ratna Sagar
+publishers:
+  ncert:
+    allowed_bases: [school_own_copy, written_permission]

@@ -1,0 +1,33 @@
+# A 40-mark unit test loosely following the CBSE board pattern
+# (MCQ / assertion-reason / short / long / case-based). Adjust to the current CBSE SQP.
+name: Class 10 Unit Test
+class: 10
+subject: science
+medium: english
+duration_minutes: 90
+sections:
+  - id: A
+    title: Multiple choice
+    type: mcq
+    count: 8
+    marks_each: 1
+  - id: B
+    title: Assertion and reason
+    type: assertion_reason
+    count: 2
+    marks_each: 1
+  - id: C
+    title: Short answer
+    type: short
+    count: 4
+    marks_each: 3
+  - id: D
+    title: Long answer
+    type: long
+    count: 2
+    marks_each: 5
+  - id: E
+    title: Case-based
+    type: case_based
+    count: 1
+    marks_each: 8

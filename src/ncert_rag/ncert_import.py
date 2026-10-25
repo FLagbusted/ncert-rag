@@ -1,0 +1,126 @@
+"""Map a folder of PDFs downloaded from ncert.nic.in (raw names like `kech201.pdf`) into
+the tenant layout `ncert/class<NN>/<medium>/<subject>/<book_code>_<edition>/ch<NN>.pdf`.
+
+NCERT file names: <class letter><book code><part><chapter|suffix>.pdf
+  class letter  i=9, j=10, k=11, l=12
+  book code     medium letter (e/h) + subject code, e.g. "esc" = English-medium science
+  suffix        ps=prelims, an=answers, a1/a2=appendix, sm=supplement, cc=cover (all skipped)
+Part-2 books continue the chapter numbers of part 1 (kech201 is Unit 7), so the real
+chapter number is read from the first chapter's opening page.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+from pathlib import Path
+
+CLASS_LETTER = {"i": 9, "j": 10, "k": 11, "l": 12}
+# the optional digit covers codes like "sanskritr2" (isanskritr2101.pdf)
+_NAME = re.compile(r"^(?P<cls>[ijkl])(?P<code>[a-z]+?\d??)(?P<part>\d)(?P<ch>\d{2})\.pdf$")
+_EDITION = re.compile(r"Reprint\s+(\d{4}-\d{2})")
+_WORDS = ("one two three four five six seven eight nine ten eleven twelve thirteen "
+          "fourteen fifteen sixteen seventeen eighteen nineteen twenty").split()
+_CHAPTER_NO = re.compile(r"\b(?:CHAPTER|Chapter|UNIT|Unit)\s+(\d{1,2}|[A-Za-z]+)\b")
+
+# book code -> (medium, subject). Language books use the language as the medium.
+BOOKS = {
+    "esc": ("english", "science"), "hsc": ("hindi", "science"),
+    "emh": ("english", "maths"), "hmh": ("hindi", "maths"),
+    "ess": ("english", "social-science"), "est": ("english", "social-science"),
+    "hss": ("hindi", "social-science"), "hst": ("hindi", "social-science"),
+    "ebo": ("english", "biology"), "hbo": ("hindi", "biology"),
+    "ech": ("english", "chemistry"), "hch": ("hindi", "chemistry"),
+    "eph": ("english", "physics"), "hph": ("hindi", "physics"),
+    # English language: Beehive, Moments, Hornbill, Snapshots, Flamingo, Vistas
+    "ebe": ("english", "english"), "emo": ("english", "english"),
+    "ehb": ("english", "english"), "esp": ("english", "english"),
+    "efl": ("english", "english"), "evt": ("english", "english"),
+    # Hindi language: Kshitij, Kritika, Sparsh, Sanchayan, Aroh, Vitan, Antra, Antral, (new) ga
+    "hks": ("hindi", "hindi"), "hkr": ("hindi", "hindi"), "hsp": ("hindi", "hindi"),
+    "hsy": ("hindi", "hindi"), "har": ("hindi", "hindi"), "hvt": ("hindi", "hindi"),
+    "han": ("hindi", "hindi"), "hat": ("hindi", "hindi"), "hga": ("hindi", "hindi"),
+    # Sanskrit: Shemushi and the 2026 reader
+    "hsh": ("sanskrit", "sanskrit"), "sanskritr2": ("sanskrit", "sanskrit"),
+}
+
+# Part-2 books whose chapter number is drawn as artwork, so detect_chapter cannot read it
+KNOWN_OFFSETS = {"iemh2": 8}
+
+
+def _first_page_text(pdf: Path) -> str:
+    import pymupdf
+
+    with pymupdf.open(pdf) as doc:
+        return doc[0].get_text("text", sort=True) if len(doc) else ""
+
+
+def detect_chapter(text: str) -> int | None:
+    """'CHAPTER EIGHT', 'UNIT 7', 'Chapter 1', or a bare number on one of the first lines."""
+    m = _CHAPTER_NO.search(text)
+    if m:
+        tok = m.group(1)
+        if tok.isdigit():
+            return int(tok)
+        if tok.lower() in _WORDS:
+            return _WORDS.index(tok.lower()) + 1
+    for line in [l.strip() for l in text.splitlines() if l.strip()][:5]:
+        if line.isdigit() and 0 < int(line) <= 30:
+            return int(line)
+    return None
+
+
+def plan_import(dataset: Path, default_edition: str = "2026-27") -> tuple[list[tuple[Path, str]], list[str]]:
+    """Return ([(source_pdf, relative_target_path)], notes)."""
+    books: dict[tuple[str, str, str], list[tuple[int, Path]]] = {}
+    notes = []
+    for pdf in sorted(dataset.rglob("*.pdf")):
+        m = _NAME.match(pdf.name)
+        if not m:
+            continue  # prelims, answers, appendices, supplements
+        if m["code"] not in BOOKS:
+            notes.append(f"unknown book code {m['code']!r}: {pdf}")
+            continue
+        books.setdefault((m["cls"], m["code"], m["part"]), []).append((int(m["ch"]), pdf))
+
+    plan = []
+    for (cls_letter, code, part), files in sorted(books.items()):
+        files.sort()
+        medium, subject = BOOKS[code]
+        book_code = f"{cls_letter}{code}{part}"
+        first_no, first_pdf = files[0]
+        text = _first_page_text(first_pdf)
+        ed = _EDITION.search(text)
+        edition = ed.group(1) if ed else default_edition
+        offset = 0
+        if part != "1":
+            real = detect_chapter(text)
+            if book_code in KNOWN_OFFSETS:
+                offset = KNOWN_OFFSETS[book_code]
+            elif real is None or real < first_no:
+                notes.append(f"{book_code}: could not read chapter number; keeping file numbering")
+            else:
+                offset = real - first_no
+        cls = CLASS_LETTER[cls_letter]
+        notes.append(f"{book_code}: class {cls} {medium}/{subject}, {len(files)} chapters "
+                     f"ch{first_no + offset:02d}-ch{files[-1][0] + offset:02d}, edition {edition}")
+        for no, pdf in files:
+            rel = (f"ncert/class{cls:02d}/{medium}/{subject}/{book_code}_{edition}/"
+                   f"ch{no + offset:02d}.pdf")
+            plan.append((pdf, rel))
+    return plan, notes
+
+
+def apply_import(plan: list[tuple[Path, str]], sources_dir: Path, copy: bool = False) -> int:
+    n = 0
+    for src, rel in plan:
+        dst = sources_dir / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.exists() or dst.is_symlink():
+            dst.unlink()
+        if copy:
+            shutil.copy2(src, dst)
+        else:
+            os.symlink(src.resolve(), dst)
+        n += 1
+    return n
