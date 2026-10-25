@@ -1,118 +1,135 @@
 # ncert-rag
 
-A school-side RAG engine for CBSE classes 9–12. Teachers get CBSE-pattern question
-papers, worksheets and answer keys, with every answer cited to a book, chapter and page.
+Cited Q&A and CBSE-pattern question papers over NCERT textbooks (classes 9–12), running
+fully offline. Answers cite book, chapter and printed page.
 
-**This repository contains no textbook content.** Each school downloads its own copy of
-the books it prescribes and ingests them on its own machine (or its own dedicated cloud
-tenant). The pipeline only runs on files listed in `config/allowlist.yaml`.
+Pipeline: PDF → per-page text (PyMuPDF, Kruti Dev → Unicode for legacy Hindi books) →
+section-aware chunks (~220 words, 40 overlap) → hybrid index (`BAAI/bge-m3` dense + BM25,
+fused with RRF) → local LLM (`gemma4:12b` via Ollama) or Claude.
 
-## Quick start
+No textbook content is in this repo. `data/` and `*.pdf` are git-ignored.
 
-```bash
-pip install -r requirements.txt
-export PYTHONPATH=src                                       # or: pip install -e .
-python -m ncert_rag.cli init --tenant demo-school          # creates the data/ tree
-# copy the school's downloaded PDFs into data/sources/... (layout below)
-python -m ncert_rag.cli check  --tenant demo-school        # validates names + allowlist
-python -m ncert_rag.cli ingest --tenant demo-school        # extract -> chunk -> index
-python -m ncert_rag.cli ask    --tenant demo-school --class 10 --subject science "What is the function of the stomata?"
-python -m ncert_rag.cli paper  --tenant demo-school --blueprint config/blueprints/class10_unit_test.yaml --chapters 6 7
-```
+## 1. Get the books
 
-Run the tests (they use synthetic text, no textbook content): `PYTHONPATH=src pytest -q`
-
-### Running it
-
-From any terminal: `./rag <command>` (uses `.venv`, sets `PYTHONPATH`, starts Ollama if
-needed, runs fully offline). New Jetson: copy this folder (without `data/` and `.venv/`), then
-`scripts/setup_jetson.sh`, then `./rag import-ncert ...` and `./rag ingest ...`.
-
-### Raw NCERT downloads and the Jetson dev box
-
-`import-ncert` maps files as downloaded from ncert.nic.in (`kech201.pdf`, any folder layout)
-into the layout below by symlinking, fixing part-2 chapter numbers (`kech201` is Unit 7):
+The books are not distributed with this repo. Download the official chapter-wise zips
+from ncert.nic.in:
 
 ```bash
-python -m ncert_rag.cli import-ncert --tenant dev Dataset --dry-run   # review the mapping
-python -m ncert_rag.cli import-ncert --tenant dev Dataset
+scripts/fetch_ncert.sh Dataset              # classes 9–12, every book the importer knows
+scripts/fetch_ncert.sh Dataset 12           # only class 12
+scripts/fetch_ncert.sh Dataset leph1 leph2  # specific books (class 12 Physics parts 1–2)
 ```
 
-On the AGX Orin: `.venv/` (system torch with CUDA, `--system-site-packages`), embeddings
-`BAAI/bge-m3` in fp16 on the GPU, LLM `gemma4:12b` via a user-space Ollama
-(`~/.local/ollama`, `systemctl --user status ollama`). Keep `llm.think: false`; thinking
-mode makes answers ~10x slower.
+This gives `Dataset/leph1dd/leph101.pdf ...`. Use only these official files: whole-book
+PDFs from other sites (`NCERT-Class-12-Physics-Part-1.pdf`) are skipped by the importer.
 
-## Data directory layout
+## 2. Build the index
 
-```
-data/                                   # git-ignored; lives only on the school's machine
-└── tenants/
-    └── <tenant>/                       # one isolated folder per school, never shared
-        ├── sources/                    # the school's own downloaded PDFs (read-only input)
-        │   ├── <publisher>/LICENCE_BASIS.yaml   # school's declaration: on what basis it holds these
-        │   └── <publisher>/class<NN>/<medium>/<subject>/<book_code>_<edition>/ch<NN>.pdf
-        │       e.g. ncert/class10/english/science/jesc1_2026-27/ch06.pdf
-        │            ncert/class10/hindi/science/jhsc1_2026-27/ch06.pdf
-        ├── extracted/                  # one JSONL per chapter: one record per PDF page
-        │   └── <same path as source>/ch<NN>.pages.jsonl
-        ├── chunks/                     # one JSONL per chapter: section-aware chunks + metadata
-        │   └── <same path as source>/ch<NN>.chunks.jsonl
-        ├── index/                      # vectors.npy, meta.jsonl, bm25.json, manifest.json
-        ├── outputs/                    # generated papers and answer keys (Markdown/JSON)
-        └── logs/                       # provenance.jsonl (file, sha256, basis, date) + query logs
-question_bank/                          # YOUR original questions (your IP; safe to commit)
-└── class<NN>/<subject>/ch<NN>.jsonl
-eval/
-└── gold/<class>_<subject>_<medium>.jsonl   # your hand-written test questions + expected pages
+```bash
+./rag init         --tenant dev
+./rag import-ncert --tenant dev Dataset --dry-run   # review the mapping
+./rag import-ncert --tenant dev Dataset             # symlinks into data/ (--copy to copy)
+./rag check        --tenant dev                     # names, allowlist, licence file
+./rag ingest       --tenant dev                     # extract -> chunk -> index
 ```
 
-Rules the code enforces:
+## 3. Use it
 
-- `class` is `class01`–`class12`; `medium` is `english`, `hindi` or `sanskrit`; `subject` is lower-case.
-- Every publisher folder needs a `LICENCE_BASIS.yaml` (template in `config/`). NCERT accepts
-  `school_own_copy` or `written_permission`. **Private publishers (common for classes 1–8:
-  Oxford, S. Chand, Ratna Sagar…) need `written_permission` or `open_licence` with a
-  reference**; a school's own purchased copy is not enough for them.
-- End-of-chapter exercise sets and figure captions are never indexed.
-- `<edition>` is the academic year printed in the book (e.g. `2026-27`). New editions get a
-  new folder, so old and new books never mix in one index.
-- Use the **official Hindi-medium edition** for Hindi. The pipeline never machine-translates
-  book text.
-- Hindi books typeset in the legacy Kruti Dev font (e.g. class 10 Kshitij, Sparsh) are
-  re-encoded to Unicode at extraction (`krutidev.py`; pages get `"font": "krutidev"`).
-- Any file not matched by `config/allowlist.yaml` is skipped (blocks privately copyrighted
-  reference books from being uploaded).
+```console
+$ ./rag ask --tenant dev --class 10 --subject science "What is the function of the stomata?"
+Stomata are tiny pores located on the surface of leaves that facilitate the exchange of
+gases, which is necessary for photosynthesis [S2]. Additionally, these pores allow for the
+loss of water from the plant [S1]. The opening and closing of these pores is controlled by
+guard cells, which swell to open the pore when water flows into them and shrink to close it [S1].
+  - [S2] NCERT Class 10 Science (english, 2026-27), Ch. 5, pp. 4–5
+  - [S1] NCERT Class 10 Science (english, 2026-27), Ch. 5, p. 5
+```
+
+(~70 s on the AGX Orin, mostly model loading.)
+
+```bash
+./rag ask   --tenant dev --class 11 --subject physics --chapters 8 "What is Young's modulus?"
+./rag paper --tenant dev --blueprint config/blueprints/class10_unit_test.yaml --chapters 6 7
+./rag eval  --tenant dev --gold eval/gold/10_science_english.jsonl -k 5   # needs a gold file
+```
+
+`ask` filters: `--class`, `--subject`, `--medium`, `--chapters`. `paper` writes to
+`data/tenants/<tenant>/outputs/`. `./rag` uses `.venv`, sets `PYTHONPATH`, starts Ollama if
+it isn't running and sets `HF_HUB_OFFLINE=1`. Without the launcher:
+`PYTHONPATH=src python -m ncert_rag.cli ...`.
+
+Tests (synthetic text only): `PYTHONPATH=src pytest -q`
+
+## Jetson AGX Orin setup
+
+Copy the repo (without `data/` and `.venv/`), run `scripts/setup_jetson.sh`, then
+`import-ncert` and `ingest`.
+
+- `.venv/` uses the system CUDA torch (`--system-site-packages`); bge-m3 runs fp16 on GPU.
+- Ollama is user-space: `~/.local/ollama`, `systemctl --user status ollama`.
+- Keep `llm.think: false`. Thinking mode is ~10x slower.
+
+## `import-ncert`
+
+Maps files as named on ncert.nic.in (`kech201.pdf`, any folder layout) to the tenant layout.
+Part-2 books continue chapter numbering (`kech201` → chapter 7). The edition is read from
+the PDF's reprint year, falling back to `--edition` (default `2026-27`).
+
+## Settings (`config/settings.yaml`)
+
+| key | default | note |
+|---|---|---|
+| `embedding.backend` | `bge-m3` | `hashing` for offline tests |
+| `retrieval.top_k` / `rrf_k` | 6 / 60 | |
+| `llm.provider` | `ollama` | `anthropic` or `echo` (tests) |
+| `llm.num_ctx` | 16384 | must fit all retrieved chunks; Ollama truncates silently |
+| `index.store_chunk_text` | `true` | `false` keeps only vectors + page pointers; answers cite pages without quoting |
+| `copy_guard.max_shared_words` | 12 | generated text sharing this many consecutive words with the source is regenerated, then falls back to page citations |
+
+Small local models cite unreliably with long IDs, so retrieved chunks are tagged `S1..Sn`
+in the prompt and mapped back to pages afterwards. Hindi questions over English-medium
+books translate only the question, never book text.
+
+## Data layout
+
+```
+data/tenants/<tenant>/
+├── sources/<publisher>/LICENCE_BASIS.yaml
+│   └── <publisher>/class<NN>/<medium>/<subject>/<book_code>_<edition>/ch<NN>.pdf
+│         e.g. ncert/class10/english/science/jesc1_2026-27/ch06.pdf
+├── extracted/<same path>/ch<NN>.pages.jsonl
+├── chunks/<same path>/ch<NN>.chunks.jsonl
+├── index/            vectors.npy, meta.jsonl, bm25.json, manifest.json
+├── outputs/          generated papers and answer keys
+└── logs/             provenance.jsonl (file, sha256, basis, date), query logs
+question_bank/class<NN>/<subject>/ch<NN>.jsonl   # original questions, safe to commit
+eval/gold/<class>_<subject>_<medium>.jsonl       # gold questions + expected pages
+```
+
+Enforced by `check` / `ingest`:
+
+- `class01`–`class12`; medium `english` | `hindi` | `sanskrit`; subject lower-case.
+- Only files matched by `config/allowlist.yaml` are processed.
+- Each publisher folder needs `LICENCE_BASIS.yaml` (template: `config/LICENCE_BASIS.example.yaml`).
+  NCERT: `school_own_copy` or `written_permission`. Private publishers: `written_permission`
+  or `open_licence` with a reference.
+- New editions get a new folder; editions never mix in one index.
+- End-of-chapter exercises and figure captions are not indexed.
+- Hindi uses the official Hindi-medium edition; Kruti Dev pages are tagged `"font": "krutidev"`.
 
 ## Record formats
 
-`extracted/*.pages.jsonl` — one line per page:
+`*.pages.jsonl`
 ```json
 {"doc_id": "ncert/class10/english/science/jesc1_2026-27/ch06", "pdf_page": 3, "printed_page": 98,
  "text": "...", "needs_ocr": false}
 ```
 
-`chunks/*.chunks.jsonl` — one line per chunk:
+`*.chunks.jsonl`
 ```json
 {"chunk_id": "ncert/class10/english/science/jesc1_2026-27/ch06#0007", "class": 10, "medium": "english",
  "subject": "science", "book_code": "jesc1", "edition": "2026-27", "chapter": 6,
  "section": "6.2 Nutrition", "pages": [98, 99], "text": "..."}
 ```
 
-`question_bank/*.jsonl` and `eval/gold/*.jsonl` formats are documented in those folders.
-
-## Legal hygiene built in
-
-- No shared index: each tenant has its own folder and index.
-- `store_chunk_text` in `config/settings.yaml` can be set to `false` to keep only vectors,
-  keyword counts and page pointers, with no readable passages (answers then cite pages
-  instead of quoting; quality drops, so test both).
-- Copy guard on everything: a generated question or answer that shares 12+ consecutive
-  words with the source is regenerated; an answer that still copies falls back to page
-  citations only.
-- Every ingested file is logged with its SHA-256 hash, declared basis and date.
-- Never market this as "NCERT in a box" or use NCERT's name or logo; describe it as working
-  with the school's own curriculum materials.
-- No student personal data is collected; logs store a pseudonymous session id only.
-
-This is engineering scaffolding, not legal advice. Get a written legal opinion before charging schools.
+`question_bank/` and `eval/gold/` formats: see the README in each folder.

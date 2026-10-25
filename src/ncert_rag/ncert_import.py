@@ -18,6 +18,8 @@ from pathlib import Path
 CLASS_LETTER = {"i": 9, "j": 10, "k": 11, "l": 12}
 # the optional digit covers codes like "sanskritr2" (isanskritr2101.pdf)
 _NAME = re.compile(r"^(?P<cls>[ijkl])(?P<code>[a-z]+?\d??)(?P<part>\d)(?P<ch>\d{2})\.pdf$")
+# any ncert.nic.in file name, including the skipped prelims/answers/appendix files
+_RAW = re.compile(r"^[ijkl][a-z]+\d*[a-z0-9]{2}\.pdf$")
 _EDITION = re.compile(r"Reprint\s+(\d{4}-\d{2})")
 _WORDS = ("one two three four five six seven eight nine ten eleven twelve thirteen "
           "fourteen fifteen sixteen seventeen eighteen nineteen twenty").split()
@@ -77,6 +79,9 @@ def plan_import(dataset: Path, default_edition: str = "2026-27") -> tuple[list[t
     for pdf in sorted(dataset.rglob("*.pdf")):
         m = _NAME.match(pdf.name)
         if not m:
+            if not _RAW.match(pdf.name):
+                notes.append(f"not an ncert.nic.in chapter file, skipped: {pdf} "
+                             "(use scripts/fetch_ncert.sh)")
             continue  # prelims, answers, appendices, supplements
         if m["code"] not in BOOKS:
             notes.append(f"unknown book code {m['code']!r}: {pdf}")
