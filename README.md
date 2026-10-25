@@ -7,36 +7,56 @@ Pipeline: PDF → per-page text (PyMuPDF, Kruti Dev → Unicode for legacy Hindi
 section-aware chunks (~220 words, 40 overlap) → hybrid index (`BAAI/bge-m3` dense + BM25,
 fused with RRF) → local LLM (`gemma4:12b` via Ollama) or Claude.
 
-No textbook content is in this repo. `data/` and `*.pdf` are git-ignored.
+Books: [IWontHug/ncert-textbooks](https://huggingface.co/datasets/IWontHug/ncert-textbooks)
+on Hugging Face (official NCERT chapter PDFs, classes 9–11). Class 12 is fetched from
+ncert.nic.in. Neither the books nor `data/` are in this git repo.
 
-## 1. Get the books
+## 1. Setup (one command)
 
-The books are not distributed with this repo. Download the official chapter-wise zips
-from ncert.nic.in:
-
+**Linux / macOS / Jetson**
 ```bash
-scripts/fetch_ncert.sh Dataset              # classes 9–12, every book the importer knows
-scripts/fetch_ncert.sh Dataset 12           # only class 12
-scripts/fetch_ncert.sh Dataset leph1 leph2  # specific books (class 12 Physics parts 1–2)
+git clone https://github.com/FLagbusted/ncert-rag && cd ncert-rag
+./setup.sh school
 ```
 
-This gives `Dataset/leph1dd/leph101.pdf ...`. Use only these official files: whole-book
-PDFs from other sites (`NCERT-Class-12-Physics-Part-1.pdf`) are skipped by the importer.
+**Windows 10/11** (PowerShell; needs Python 3.10+ from python.org)
+```powershell
+git clone https://github.com/FLagbusted/ncert-rag; cd ncert-rag
+powershell -ExecutionPolicy Bypass -File setup.ps1 -Tenant school
+```
 
-## 2. Build the index
+The setup script:
+1. creates `.venv` and installs `requirements.txt` (Jetson: keeps the JetPack CUDA torch);
+2. installs Ollama if it's missing (macOS: install the app from ollama.com first), then pulls
+   `gemma4:12b` and `BAAI/bge-m3`;
+3. downloads the books from Hugging Face into `Dataset/`, falling back to ncert.nic.in, and
+   fetches class 12 from ncert.nic.in;
+4. runs `init`, `import-ncert` and `ingest` for the tenant (`school` here).
+
+While the HF dataset is private, log in first with an account that can access it:
+`.venv/bin/hf auth login` (Windows: `.venv\Scripts\hf.exe auth login`).
+Indexing takes minutes on a GPU and an hour or more on CPU. Re-running setup skips
+finished steps. Override defaults with `MODEL=...` or `DATASET_REPO=...`.
+
+## 2. Manual steps (what setup runs)
 
 ```bash
-./rag init         --tenant dev
-./rag import-ncert --tenant dev Dataset --dry-run   # review the mapping
-./rag import-ncert --tenant dev Dataset             # symlinks into data/ (--copy to copy)
-./rag check        --tenant dev                     # names, allowlist, licence file
-./rag ingest       --tenant dev                     # extract -> chunk -> index
+.venv/bin/hf download IWontHug/ncert-textbooks --repo-type dataset --local-dir Dataset
+python scripts/fetch_ncert.py Dataset 12            # or: Dataset leph1 leph2 (specific books)
+./rag init         --tenant school
+./rag import-ncert --tenant school Dataset --dry-run   # review the mapping
+./rag import-ncert --tenant school Dataset             # symlinks into data/ (--copy on Windows)
+./rag check        --tenant school                     # names, allowlist, licence file
+./rag ingest       --tenant school                     # extract -> chunk -> index
 ```
+
+Use only official NCERT files (`leph101.pdf`). Whole-book PDFs from other sites
+(`NCERT-Class-12-Physics-Part-1.pdf`) are skipped by the importer, with a warning.
 
 ## 3. Use it
 
 ```console
-$ ./rag ask --tenant dev --class 10 --subject science "What is the function of the stomata?"
+$ ./rag ask --tenant school --class 10 --subject science "What is the function of the stomata?"
 Stomata are tiny pores located on the surface of leaves that facilitate the exchange of
 gases, which is necessary for photosynthesis [S2]. Additionally, these pores allow for the
 loss of water from the plant [S1]. The opening and closing of these pores is controlled by
@@ -48,22 +68,21 @@ guard cells, which swell to open the pore when water flows into them and shrink 
 (~70 s on the AGX Orin, mostly model loading.)
 
 ```bash
-./rag ask   --tenant dev --class 11 --subject physics --chapters 8 "What is Young's modulus?"
-./rag paper --tenant dev --blueprint config/blueprints/class10_unit_test.yaml --chapters 6 7
-./rag eval  --tenant dev --gold eval/gold/10_science_english.jsonl -k 5   # needs a gold file
+./rag ask   --tenant school --class 11 --subject physics --chapters 8 "What is Young's modulus?"
+./rag paper --tenant school --blueprint config/blueprints/class10_unit_test.yaml --chapters 6 7
+./rag eval  --tenant school --gold eval/gold/10_science_english.jsonl -k 5   # needs a gold file
 ```
 
 `ask` filters: `--class`, `--subject`, `--medium`, `--chapters`. `paper` writes to
 `data/tenants/<tenant>/outputs/`. `./rag` uses `.venv`, sets `PYTHONPATH`, starts Ollama if
-it isn't running and sets `HF_HUB_OFFLINE=1`. Without the launcher:
+it isn't running and sets `HF_HUB_OFFLINE=1`; on Windows use `.\rag.ps1`. Without the launcher:
 `PYTHONPATH=src python -m ncert_rag.cli ...`.
 
 Tests (synthetic text only): `PYTHONPATH=src pytest -q`
 
-## Jetson AGX Orin setup
+## Jetson notes
 
-Copy the repo (without `data/` and `.venv/`), run `scripts/setup_jetson.sh`, then
-`import-ncert` and `ingest`.
+`setup.sh` detects a Jetson (`/etc/nv_tegra_release`) and runs `scripts/setup_jetson.sh`:
 
 - `.venv/` uses the system CUDA torch (`--system-site-packages`); bge-m3 runs fp16 on GPU.
 - Ollama is user-space: `~/.local/ollama`, `systemctl --user status ollama`.

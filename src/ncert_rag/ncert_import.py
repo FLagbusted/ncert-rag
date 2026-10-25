@@ -81,7 +81,7 @@ def plan_import(dataset: Path, default_edition: str = "2026-27") -> tuple[list[t
         if not m:
             if not _RAW.match(pdf.name):
                 notes.append(f"not an ncert.nic.in chapter file, skipped: {pdf} "
-                             "(use scripts/fetch_ncert.sh)")
+                             "(use scripts/fetch_ncert.py)")
             continue  # prelims, answers, appendices, supplements
         if m["code"] not in BOOKS:
             notes.append(f"unknown book code {m['code']!r}: {pdf}")

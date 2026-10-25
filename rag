@@ -3,7 +3,8 @@
 #   ./rag ask --tenant dev --class 11 --subject physics "What is Young's modulus?"
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 if ! curl -s -m 2 localhost:11434/api/version >/dev/null; then
-  systemctl --user start ollama 2>/dev/null || (nohup ~/.local/ollama/bin/ollama serve >/dev/null 2>&1 &)
+  ollama=$(command -v ollama || echo ~/.local/ollama/bin/ollama)
+  systemctl --user start ollama 2>/dev/null || (nohup "$ollama" serve >/dev/null 2>&1 &)
   sleep 3
 fi
 PYTHONPATH="$here/src" TRANSFORMERS_VERBOSITY=error HF_HUB_OFFLINE=1 \

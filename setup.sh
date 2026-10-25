@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# One-time setup on Linux, macOS or a Jetson:  ./setup.sh [tenant]
+# Installs the Python env, Ollama and the models, downloads the books and builds the index.
+# Re-running is safe; finished steps are skipped.
+set -euo pipefail
+cd "$(dirname "$0")"
+TENANT=${1:-school}
+DATASET_REPO=${DATASET_REPO:-IWontHug/ncert-textbooks}
+MODEL=${MODEL:-gemma4:12b}
+
+if [ -f /etc/nv_tegra_release ]; then
+  echo "== Jetson detected"
+  MODEL=$MODEL scripts/setup_jetson.sh
+else
+  echo "== Python env"
+  python3 -m venv .venv
+  .venv/bin/pip install -q -r requirements.txt
+
+  echo "== Ollama"
+  if ! command -v ollama >/dev/null; then
+    if [ "$(uname)" = Darwin ]; then
+      echo "Install Ollama from https://ollama.com/download/mac, open it once, then re-run ./setup.sh"
+      exit 1
+    fi
+    curl -fsSL https://ollama.com/install.sh | sh
+  fi
+  curl -s -m 2 localhost:11434/api/version >/dev/null || { (nohup ollama serve >/dev/null 2>&1 &); sleep 3; }
+  ollama pull "$MODEL"
+
+  echo "== Embedding model"
+  .venv/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3')"
+fi
+
+echo "== Books"
+if ! find Dataset -name '*.pdf' -print -quit 2>/dev/null | grep -q .; then
+  .venv/bin/hf download "$DATASET_REPO" --repo-type dataset --local-dir Dataset \
+    || { echo "HF download failed (private repo? run: .venv/bin/hf auth login). Trying ncert.nic.in";
+         .venv/bin/python scripts/fetch_ncert.py Dataset 9 10 11; }
+fi
+.venv/bin/python scripts/fetch_ncert.py Dataset 12 || echo "Class 12 download incomplete; re-run later"
+
+echo "== Index (slow on CPU: allow an hour or more)"
+./rag init --tenant "$TENANT"
+./rag import-ncert --tenant "$TENANT" Dataset
+./rag ingest --tenant "$TENANT"
+echo "Done. Try: ./rag ask --tenant $TENANT --class 10 --subject science \"What is the function of the stomata?\""
