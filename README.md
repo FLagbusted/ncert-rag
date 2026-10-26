@@ -59,6 +59,7 @@ python scripts/fetch_ncert.py Dataset               # missing books; or: Dataset
 ./rag import-ncert --tenant school Dataset             # symlinks into data/ (--copy on Windows)
 ./rag check        --tenant school                     # names, allowlist, licence file
 ./rag ingest       --tenant school                     # extract -> chunk -> index
+./rag reindex      --tenant school                     # re-chunk + re-index only (no PDF reading)
 ```
 
 Use only official NCERT files (`leph101.pdf`). Whole-book PDFs from other sites
