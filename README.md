@@ -3,9 +3,18 @@
 Cited Q&A and CBSE-pattern question papers over NCERT textbooks (classes 9–12), running
 fully offline. Answers cite book, chapter and printed page.
 
-Pipeline: PDF → per-page text (PyMuPDF, Kruti Dev → Unicode for legacy Hindi books) →
-section-aware chunks (~220 words, 40 overlap) → hybrid index (`BAAI/bge-m3` dense + BM25,
-fused with RRF) → local LLM (`gemma4:12b` via Ollama) or Claude.
+## How it works
+
+<p align="center"><img src="docs/img/ingest.svg" width="100%" alt="Build the index: books, import, extract, chunk, index"></p>
+
+The books are processed once: text is pulled from each page, split into ~220-word passages,
+and stored in a hybrid index (`BAAI/bge-m3` vectors for meaning, BM25 for exact words).
+
+<p align="center"><img src="docs/img/ask.svg" width="100%" alt="Answer a question: prepare, hybrid search, top 6 chunks, local LLM, copy guard, cited answer"></p>
+
+A question searches that index both ways, the two rankings are fused (RRF), and the six best
+passages go to the local LLM (`gemma4:12b` via Ollama, or Claude). The answer must cite them,
+and a copy guard stops it from reproducing the book verbatim.
 
 Books: [IWontHug/ncert-textbooks](https://huggingface.co/datasets/IWontHug/ncert-textbooks)
 on Hugging Face (official NCERT chapter PDFs), topped up from ncert.nic.in: 154 books for
@@ -112,6 +121,8 @@ in the prompt and mapped back to pages afterwards. Hindi questions over English-
 books translate only the question, never book text.
 
 ## Data layout
+
+<p align="center"><img src="docs/img/data-layout.svg" width="100%" alt="Data layout: sources, extracted, chunks, index, outputs, logs"></p>
 
 ```
 data/tenants/<tenant>/

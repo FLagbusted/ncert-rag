@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Building the index: books, import, extract, chunk, index</title>
+  <style>
+    .box   { fill: #f6f8fa; stroke: #d0d7de; }
+    .in    { fill: #fff8c5; stroke: #d4a72c; }
+    .build { fill: #ddf4ff; stroke: #54aeff; }
+    .t     { fill: #1f2328; }
+    .m     { fill: #59636e; }
+    .line  { stroke: #8c959f; fill: none; }
+    .head  { fill: #8c959f; }
+    .mono  { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    @media (prefers-color-scheme: dark) {
+      .box   { fill: #161b22; stroke: #3d444d; }
+      .in    { fill: #272115; stroke: #9e6a03; }
+      .build { fill: #121d2f; stroke: #1f6feb; }
+      .t     { fill: #e6edf3; }
+      .m     { fill: #9198a1; }
+      .line  { stroke: #656c76; }
+      .head  { fill: #656c76; }
+    }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="head"/>
+    </marker>
+  </defs>
+
+  <text x="14" y="22" font-size="15" font-weight="600" class="t">1 · Build the index (once per set of books)</text>
+
+  <!-- command brackets -->
+  <g font-size="11" class="m mono">
+    <path d="M14,64 v-6 h156 v6" class="line"/>
+    <text x="92" y="52" text-anchor="middle">./setup.sh</text>
+    <path d="M188,64 v-6 h156 v6" class="line"/>
+    <text x="266" y="52" text-anchor="middle">./rag import-ncert</text>
+    <path d="M362,64 v-6 h504 v6" class="line"/>
+    <text x="614" y="52" text-anchor="middle">./rag ingest</text>
+  </g>
+
+  <!-- stages -->
+  <g font-size="11">
+    <rect x="14" y="70" width="156" height="112" rx="8" class="in"/>
+    <text x="92" y="96" text-anchor="middle" font-size="14" font-weight="600" class="t">Books</text>
+    <text x="92" y="120" text-anchor="middle" class="m">154 NCERT books</text>
+    <text x="92" y="138" text-anchor="middle" class="m">from HF + ncert.nic.in</text>
+    <text x="92" y="156" text-anchor="middle" class="m">classes 9–12 · EN HI SA</text>
+
+    <rect x="188" y="70" width="156" height="112" rx="8" class="box"/>
+    <text x="266" y="96" text-anchor="middle" font-size="14" font-weight="600" class="t">Import</text>
+    <text x="266" y="120" text-anchor="middle" class="m">rename to tenant layout</text>
+    <text x="266" y="138" text-anchor="middle" class="m">allowlist + licence</text>
+    <text x="266" y="156" text-anchor="middle" class="m">symlinks, no copies</text>
+
+    <rect x="362" y="70" width="156" height="112" rx="8" class="build"/>
+    <text x="440" y="96" text-anchor="middle" font-size="14" font-weight="600" class="t">Extract</text>
+    <text x="440" y="120" text-anchor="middle" class="m">PyMuPDF, page by page</text>
+    <text x="440" y="138" text-anchor="middle" class="m">Kruti Dev → Unicode</text>
+    <text x="440" y="156" text-anchor="middle" class="m">flags pages for OCR</text>
+
+    <rect x="536" y="70" width="156" height="112" rx="8" class="build"/>
+    <text x="614" y="96" text-anchor="middle" font-size="14" font-weight="600" class="t">Chunk</text>
+    <text x="614" y="120" text-anchor="middle" class="m">~220 words, 40 overlap</text>
+    <text x="614" y="138" text-anchor="middle" class="m">split at sections</text>
+    <text x="614" y="156" text-anchor="middle" class="m">skips exercises</text>
+
+    <rect x="710" y="70" width="156" height="112" rx="8" class="build"/>
+    <text x="788" y="96" text-anchor="middle" font-size="14" font-weight="600" class="t">Index</text>
+    <text x="788" y="120" text-anchor="middle" class="m">bge-m3 vectors (GPU)</text>
+    <text x="788" y="138" text-anchor="middle" class="m">+ BM25 keywords</text>
+    <text x="788" y="156" text-anchor="middle" class="m">editions never mix</text>
+  </g>
+
+  <!-- flow arrows -->
+  <g class="line" stroke-width="1.5" marker-end="url(#a)">
+    <path d="M171,126 h15"/>
+    <path d="M345,126 h15"/>
+    <path d="M519,126 h15"/>
+    <path d="M693,126 h15"/>
+  </g>
+
+  <!-- files written -->
+  <g class="line" stroke-dasharray="3 3">
+    <path d="M92,182 v26"/><path d="M266,182 v26"/><path d="M440,182 v26"/>
+    <path d="M614,182 v26"/><path d="M788,182 v26"/>
+  </g>
+  <g font-size="10.5" class="mono">
+    <rect x="14" y="208" width="156" height="30" rx="6" class="box"/>
+    <text x="92" y="227" text-anchor="middle" class="t">Dataset/class10/…</text>
+    <rect x="188" y="208" width="156" height="30" rx="6" class="box"/>
+    <text x="266" y="227" text-anchor="middle" class="t">sources/…/ch06.pdf</text>
+    <rect x="362" y="208" width="156" height="30" rx="6" class="box"/>
+    <text x="440" y="227" text-anchor="middle" class="t">ch06.pages.jsonl</text>
+    <rect x="536" y="208" width="156" height="30" rx="6" class="box"/>
+    <text x="614" y="227" text-anchor="middle" class="t">ch06.chunks.jsonl</text>
+    <rect x="710" y="208" width="156" height="30" rx="6" class="box"/>
+    <text x="788" y="227" text-anchor="middle" class="t">index/ vectors+bm25</text>
+  </g>
+
+  <text x="14" y="276" font-size="11.5" class="m">Left out on purpose: end-of-chapter exercises, figure captions, and whole-book PDFs from other sites.</text>
+</svg>
