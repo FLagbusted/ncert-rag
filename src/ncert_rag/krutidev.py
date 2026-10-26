@@ -65,6 +65,8 @@ def looks_like_krutidev(text: str) -> bool:
 
 
 def _pre(s: str) -> str:
+    s = s.replace("jQ", "#")                           # रु in Walkman-Chanakya: fujQDra = निरुक्तं
+    s = s.replace("^^", "‘‘")                          # opening double quote, not ट्ट
     s = re.sub(r"I\+kQ", _PHA + "+", s)               # फ़
     s = re.sub(r"IkQ", _PHA, s)                        # फ
     s = re.sub(rf"o({_MODS})Q", r"d\1", s)             # osQ = के, oqQN = कुछ

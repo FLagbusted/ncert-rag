@@ -79,6 +79,12 @@ def test_symbol_font_recovery():
     assert not looks_garbled(fix_symbol_font(shifted * 3), "english")
 
 
+def test_walkman_ru_and_double_quote():
+    from ncert_rag.krutidev import krutidev_to_unicode
+    assert krutidev_to_unicode("fujQDra jQi;s") == "निरुक्तं रुपये"
+    assert krutidev_to_unicode("^^osn** osQ fiQj") == "‘‘वेद’’ के फिर"
+
+
 def test_fake_bold_collapsed():
     assert collapse_overprint("UnitUnitUnit HaloalkanesHaloalkanes andandand") == "Unit Haloalkanes and"
     assert collapse_overprint("QUESTIONS\nQUESTIONS\nQUESTIONS\n1. Why?\n") == "QUESTIONS\n1. Why?\n"
