@@ -9,12 +9,14 @@ from pathlib import Path
 
 from .config import REPO_ROOT, Tenant, load_settings, load_yaml
 from .embed import get_embedder
-from .generate import answer, generate_section, normalize_math, render_paper, search_query
+from .generate import (answer, citation_label, generate_section, normalize_math, render_paper,
+                       search_query)
 from .index import Index
 from .llm import get_llm
 from .ncert_import import apply_import, plan_import
 from .paths import BASIS_FILE, scan_sources
-from .pipeline import ingest
+from .figures import figures_for_hits, render_figure
+from .pipeline import build_figures, ingest
 
 
 def _ctx(args):
@@ -67,6 +69,13 @@ def cmd_ingest(args):
     print(json.dumps({k: v for k, v in stats.items() if k != "problems"}))
 
 
+def cmd_figures(args):
+    _, tenant, allowlist = _ctx(args)
+    tenant.dir("figures").mkdir(parents=True, exist_ok=True)
+    n = build_figures(tenant, allowlist, redo=args.redo)
+    print(f"{n} figures indexed")
+
+
 def _filters(args):
     f = {"class": args.cls, "subject": args.subject, "medium": args.medium}
     if getattr(args, "chapters", None):
@@ -86,6 +95,20 @@ def cmd_ask(args):
     print(out["answer"])
     for c in out["citations"]:
         print(f"  - {c}")
+    cited = [h for h in hits if any(c.endswith(citation_label(h)) for c in out["citations"])]
+    figs = figures_for_hits(tenant.dir("figures"), cited)
+    if figs:
+        print("Figures:")
+    for f in figs:
+        h = f["hit"]
+        print(f"  - Fig. {f['number']} {f['caption']} (Class {h['class']} "
+              f"{str(h['subject']).title()}, Ch. {h['chapter']}, p. {f['page']})")
+        if args.save_figures:
+            out_dir = Path(args.save_figures)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            png = out_dir / f"{h['book_code']}_ch{h['chapter']:02d}_fig{f['number']}.png"
+            png.write_bytes(render_figure(tenant.dir("sources") / f"{f['doc_id']}.pdf", f))
+            print(f"      saved {png}")
 
 
 def cmd_paper(args):
@@ -149,6 +172,8 @@ def main(argv=None):
     sp.add_argument("--dry-run", action="store_true")
     add("check", cmd_check)
     add("ingest", cmd_ingest)
+    sp = add("figures", cmd_figures, help="index figure locations (no re-embedding)")
+    sp.add_argument("--redo", action="store_true", help="rebuild existing figure files")
     for name, fn in (("ask", cmd_ask),):
         sp = add(name, fn)
         sp.add_argument("question")
@@ -156,6 +181,8 @@ def main(argv=None):
         sp.add_argument("--subject")
         sp.add_argument("--medium")
         sp.add_argument("--chapters", type=int, nargs="*")
+        sp.add_argument("--save-figures", metavar="DIR",
+                        help="also save the figures on the cited pages as PNGs")
     sp = add("paper", cmd_paper)
     sp.add_argument("--blueprint", required=True)
     sp.add_argument("--chapters", type=int, nargs="+", required=True)

@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TENANT_SUBDIRS = ("sources", "extracted", "chunks", "index", "outputs", "logs")
+TENANT_SUBDIRS = ("sources", "extracted", "chunks", "index", "figures", "outputs", "logs")
 
 
 def load_yaml(path: str | Path) -> dict:

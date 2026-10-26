@@ -10,6 +10,7 @@ from .chunk import chunk_pages
 from .config import Tenant
 from .embed import get_embedder
 from .extract import extract_pdf, read_jsonl, write_jsonl
+from .figures import extract_figures, figures_path, write_figures
 from .index import Index
 from .paths import load_basis, scan_sources
 
@@ -62,11 +63,29 @@ def ingest(tenant: Tenant, settings: dict, allowlist: dict, log=print) -> dict:
                              ccfg.get("overlap_words", 40))
         write_jsonl(chunks, tenant.dir("chunks") / rel.parent / f"{rel.name}.chunks.jsonl")
         all_chunks.extend(chunks)
-        log(f"  {doc.doc_id}: {len(pages)} pages, {len(chunks)} chunks"
+        figs = extract_figures(src / doc.rel_path, doc)
+        write_figures(figs, figures_path(tenant.dir("figures"), doc.doc_id))
+        log(f"  {doc.doc_id}: {len(pages)} pages, {len(chunks)} chunks, {len(figs)} figures"
             + (f", {len(bad)} pages need OCR" if bad else ""))
     build_index(tenant, settings, all_chunks)
     return {"docs": len(docs), "chunks": len(all_chunks), "ocr_pages": ocr_pages,
             "problems": problems}
+
+
+def build_figures(tenant: Tenant, allowlist: dict, redo: bool = False, log=print) -> int:
+    """Figure index alone, for an index built before figures existed (no re-embedding)."""
+    src = tenant.dir("sources")
+    docs, _ = scan_sources(src, allowlist)
+    total = 0
+    for doc in docs:
+        out = figures_path(tenant.dir("figures"), doc.doc_id)
+        if out.exists() and not redo:
+            continue
+        figs = extract_figures(src / doc.rel_path, doc)
+        write_figures(figs, out)
+        total += len(figs)
+        log(f"  {doc.doc_id}: {len(figs)} figures")
+    return total
 
 
 def build_index(tenant: Tenant, settings: dict, chunks: list[dict] | None = None) -> Index:

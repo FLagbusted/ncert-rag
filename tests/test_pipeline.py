@@ -7,6 +7,7 @@ import pytest
 from ncert_rag.config import Tenant
 from ncert_rag.embed import HashingEmbedder
 from ncert_rag.extract import fix_symbol_font, looks_garbled
+from ncert_rag.figures import extract_figures, figures_for_hits, render_figure
 from ncert_rag.generate import (generate_section, longest_shared_run, normalize_math,
                                  render_paper)
 from ncert_rag.index import Index
@@ -83,6 +84,36 @@ def test_inverse_trig_query_uses_book_notation():
     assert normalize_math("tan^-1 x and arccos x") == "tan–1 x and cos–1 x"
     assert normalize_math("inverse sine of x, sin⁻¹x") == "sin–1 of x, sin–1 x"
     assert normalize_math("Is sine positive? inverse proportion") == "Is sine positive? inverse proportion"
+
+
+def test_figure_box_covers_drawing_not_text(tmp_path):
+    pdf = tmp_path / "ncert/class10/english/science/xxsc1_2026-27/ch06.pdf"
+    pdf.parent.mkdir(parents=True)
+    doc = pymupdf.open()
+    page = doc.new_page()   # 595 x 842
+    para = ("Lantern cells store light during the day and release it slowly at night "
+            "so the plant glows softly in the dark. ") * 2
+    page.insert_textbox(pymupdf.Rect(50, 110, 550, 170), para, fontsize=11)
+    page.draw_rect(pymupdf.Rect(200, 200, 400, 360), color=(0, 0, 0), fill=(0.2, 0.5, 0.2))
+    page.insert_text((230, 380), "Nucleus", fontsize=9)            # a figure label
+    page.insert_text((200, 400), "Fig. 6.3 Lantern cell under a microscope", fontsize=10)
+    page.insert_textbox(pymupdf.Rect(50, 430, 550, 500), para, fontsize=11)
+    page.insert_text((300, 800), "42", fontsize=10)
+    doc.save(pdf)
+
+    figs = extract_figures(pdf, parse_source_path(str(pdf.relative_to(tmp_path))))
+    assert [(f["number"], f["caption"], f["page"]) for f in figs] == [
+        ("6.3", "Lantern cell under a microscope", 42)]
+    x0, y0, x1, y1 = figs[0]["bbox"]
+    assert x0 <= 200 and y0 <= 200 and x1 >= 400 and y1 >= 395   # drawing + caption
+    assert y0 > 165 and y1 < 435                                  # not the paragraphs
+    assert render_figure(pdf, figs[0]).startswith(b"\x89PNG")
+
+    fig_dir = tmp_path / "figures"
+    from ncert_rag.figures import figures_path, write_figures
+    write_figures(figs, figures_path(fig_dir, figs[0]["doc_id"]))
+    hit = {"chunk_id": figs[0]["doc_id"] + "#0001", "pages": [41], "text": "as seen in Fig. 6.3"}
+    assert [f["number"] for f in figures_for_hits(fig_dir, [hit])] == ["6.3"]
 
 
 def test_ingest_search_and_paper(tenant):

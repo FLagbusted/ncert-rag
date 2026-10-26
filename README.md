@@ -84,6 +84,15 @@ guard cells, which swell to open the pore when water flows into them and shrink 
 ./rag eval  --tenant school --gold eval/gold/10_science_english.jsonl -k 5   # needs a gold file
 ```
 
+Answers also list the figures on the cited pages (those the passage refers to first);
+`--save-figures DIR` writes them as PNGs, cropped from the PDF on demand:
+
+```console
+Figures:
+  - Fig. 5.1 Cross-section of a leaf (Class 10 Science, Ch. 5, p. 83)
+      saved figs/jesc1_ch05_fig5.1.png
+```
+
 `ask` filters: `--class`, `--subject`, `--medium`, `--chapters`. `paper` writes to
 `data/tenants/<tenant>/outputs/`. `./rag` uses `.venv`, sets `PYTHONPATH`, starts Ollama if
 it isn't running and sets `HF_HUB_OFFLINE=1`; on Windows use `.\rag.ps1`. Without the launcher:
@@ -132,6 +141,7 @@ data/tenants/<tenant>/
 ├── extracted/<same path>/ch<NN>.pages.jsonl
 ├── chunks/<same path>/ch<NN>.chunks.jsonl
 ├── index/            vectors.npy, meta.jsonl, bm25.json, manifest.json
+├── figures/<same path>/ch<NN>.figures.jsonl   page, box, number, caption per figure
 ├── outputs/          generated papers and answer keys
 └── logs/             provenance.jsonl (file, sha256, basis, date), query logs
 question_bank/class<NN>/<subject>/ch<NN>.jsonl   # original questions, safe to commit
@@ -146,7 +156,8 @@ Enforced by `check` / `ingest`:
   NCERT: `school_own_copy` or `written_permission`. Private publishers: `written_permission`
   or `open_licence` with a reference.
 - New editions get a new folder; editions never mix in one index.
-- End-of-chapter exercises and figure captions are not indexed.
+- End-of-chapter exercises and figure captions are not indexed as text. Figures are located
+  (page, box, caption; no image files) by `ingest`, or by `rag figures` for an existing index.
 - Hindi uses the official Hindi-medium edition; Kruti Dev pages are tagged `"font": "krutidev"`.
 
 ## Record formats
