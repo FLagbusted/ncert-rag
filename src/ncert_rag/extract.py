@@ -101,29 +101,66 @@ def guess_printed_page(text: str) -> int | None:
     return None
 
 
+# Legacy (Kruti Dev-encoded) Devanagari fonts in NCERT Hindi/Sanskrit books. English words,
+# numbers and maths in those books use ordinary fonts (Bookman, Times, Symbol) and must not
+# be converted.
+_LEGACY_FONT = re.compile(r"walkman|kruti|chanakya|devlys", re.I)
+_SLOT = "\ue000"   # placeholder: _SLOT + chr(0xE100 + n) stands for the n-th kept span
+
+
+def _legacy_page(page) -> str | None:
+    """Text of a page set in a legacy Devanagari font, converted to Unicode, with text in
+    other fonts kept as it is. None when the page uses no legacy font."""
+    kept, lines, legacy = [], [], False
+    for block in page.get_text("dict", sort=True)["blocks"]:
+        for line in block.get("lines", []):
+            parts = []
+            for span in line["spans"]:
+                if _LEGACY_FONT.search(span["font"]):
+                    legacy = True
+                    parts.append(span["text"])
+                elif span["text"].strip() and len(kept) < 3800:
+                    parts.append(_SLOT + chr(0xE100 + len(kept)))
+                    kept.append(span["text"])
+                else:
+                    parts.append(span["text"])
+            lines.append("".join(parts))
+    if not legacy:
+        return None
+    text = krutidev_to_unicode("\n".join(lines) + "\n")
+    return re.sub(_SLOT + "(.)", lambda m: kept[ord(m[1]) - 0xE100], text)
+
+
 def extract_pdf(pdf_path: Path, doc: SourceDoc) -> list[dict]:
     import pymupdf
 
-    with pymupdf.open(pdf_path) as pdf:
-        texts = [collapse_overprint(fix_symbol_font(page.get_text("text", sort=True)))
-                 for page in pdf]
     indic = doc.medium in ("hindi", "sanskrit")
+    with pymupdf.open(pdf_path) as pdf:
+        raw = [page.get_text("text", sort=True) for page in pdf]
+        legacy = [_legacy_page(page) if indic else None for page in pdf]
+    # Fallback for legacy text in fonts without a telling name (subset names like TT771T00):
     # looks_like_krutidev needs common Hindi words, which short poems and Sanskrit pages
-    # lack; once any page of the chapter is Kruti Dev, so is every page without Devanagari
-    kruti_doc = indic and any(looks_like_krutidev(t) for t in texts)
+    # lack, so once any such page of the chapter is Kruti Dev, so is every page without
+    # Devanagari. Pages whose fonts were recognised are never guessed at.
+    unnamed = [t for t, conv in zip(raw, legacy) if conv is None]
+    kruti_doc = indic and not any(legacy) and any(looks_like_krutidev(t) for t in unnamed)
     records = []
-    for i, text in enumerate(texts, start=1):
+    for i, (text, converted) in enumerate(zip(raw, legacy), start=1):
         font = "unicode"
-        if indic and (looks_like_krutidev(text) or (kruti_doc and _low_devanagari(text))):
-            text, font = krutidev_to_unicode(text), "krutidev"  # legacy font re-encoding
-        text = unicodedata.normalize("NFC", text)
+        if converted is not None:
+            text, font = converted, "krutidev"
+        elif indic and (looks_like_krutidev(text) or (kruti_doc and _low_devanagari(text))):
+            text, font = krutidev_to_unicode(text), "krutidev"
+        text = unicodedata.normalize("NFC", collapse_overprint(fix_symbol_font(text)))
         records.append(
             {
                 "doc_id": doc.doc_id,
                 "pdf_page": i,
                 "printed_page": guess_printed_page(text),
                 "text": text,
-                "needs_ocr": looks_garbled(text, doc.medium),
+                # with the encoding known from the font, a page with little Devanagari is
+                # mostly maths or English, not broken text
+                "needs_ocr": looks_garbled(text, "english" if converted else doc.medium),
                 "font": font,
             }
         )
