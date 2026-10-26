@@ -29,12 +29,12 @@ Write-Host "== Books"
 if (-not (Get-ChildItem Dataset -Recurse -Filter *.pdf -ErrorAction SilentlyContinue | Select-Object -First 1)) {
     & .venv\Scripts\hf.exe download $DatasetRepo --repo-type dataset --local-dir Dataset
     if ($LASTEXITCODE) {
-        Write-Host "HF download failed (private repo? run: .venv\Scripts\hf.exe auth login). Trying ncert.nic.in"
-        & $py scripts\fetch_ncert.py Dataset 9 10 11
+        Write-Host "HF download failed (private repo? run: .venv\Scripts\hf.exe auth login). Using ncert.nic.in"
     }
 }
-& $py scripts\fetch_ncert.py Dataset 12
-if ($LASTEXITCODE) { Write-Host "Class 12 download incomplete; re-run later" }
+# fills in every book the HF copy lacks; skips books already present
+& $py scripts\fetch_ncert.py Dataset
+if ($LASTEXITCODE) { Write-Host "Some books failed to download; re-run setup later" }
 
 Write-Host "== Index (slow on CPU: allow an hour or more)"
 .\rag.ps1 init --tenant $Tenant
