@@ -6,7 +6,7 @@ import pytest
 
 from ncert_rag.config import Tenant
 from ncert_rag.embed import HashingEmbedder
-from ncert_rag.extract import fix_symbol_font, looks_garbled
+from ncert_rag.extract import collapse_overprint, fix_symbol_font, looks_garbled
 from ncert_rag.figures import extract_figures, figures_for_hits, render_figure
 from ncert_rag.generate import (generate_section, longest_shared_run, normalize_math,
                                  render_paper)
@@ -77,6 +77,14 @@ def test_symbol_font_recovery():
     shifted = "".join(chr(0xF000 + ord(c)) for c in "the earth attracts")
     assert fix_symbol_font(shifted) == "the earth attracts"
     assert not looks_garbled(fix_symbol_font(shifted * 3), "english")
+
+
+def test_fake_bold_collapsed():
+    assert collapse_overprint("UnitUnitUnit HaloalkanesHaloalkanes andandand") == "Unit Haloalkanes and"
+    assert collapse_overprint("QUESTIONS\nQUESTIONS\nQUESTIONS\n1. Why?\n") == "QUESTIONS\n1. Why?\n"
+    # ordinary text, numbers and doubled short words are left alone
+    keep = "tartar bonbon 18571857 x = 1.111, 2.000000 and 100000"
+    assert collapse_overprint(keep) == keep
 
 
 def test_inverse_trig_query_uses_book_notation():

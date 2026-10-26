@@ -33,6 +33,18 @@ _PIECES = {**dict.fromkeys(range(0xF8EB, 0xF8EE), "("), **dict.fromkeys(range(0x
            0xF8E5: "", 0xF8E6: "|", 0xF8E7: "—"}
 
 
+# Fake bold: headings printed 3-10 times over, read back as "UnitUnitUnit" or as the same
+# line repeated. Collapsing restores the words and lets "Questions"/"Exercises" headings
+# match, so the book's own exercises stay out of the index.
+_OVERPRINT_WORD = re.compile(r"(\S{3,}?)\1{2,}|(\S{5,}?)\2+")
+_OVERPRINT_LINES = re.compile(r"^([^\n]+)\n(?:\1\n){2,}", re.M)
+
+
+def collapse_overprint(text: str) -> str:
+    text = _OVERPRINT_LINES.sub(r"\1\n", text)
+    return _OVERPRINT_WORD.sub(lambda m: m[1] or m[2], text)
+
+
 def fix_symbol_font(text: str) -> str:
     """Map U+F0xx / U+F8xx private-use glyphs back to text. A page that is mostly U+F0xx is
     a whole text font shifted into the private-use area (plain ASCII); a few scattered ones
@@ -93,7 +105,8 @@ def extract_pdf(pdf_path: Path, doc: SourceDoc) -> list[dict]:
     import pymupdf
 
     with pymupdf.open(pdf_path) as pdf:
-        texts = [fix_symbol_font(page.get_text("text", sort=True)) for page in pdf]
+        texts = [collapse_overprint(fix_symbol_font(page.get_text("text", sort=True)))
+                 for page in pdf]
     indic = doc.medium in ("hindi", "sanskrit")
     # looks_like_krutidev needs common Hindi words, which short poems and Sanskrit pages
     # lack; once any page of the chapter is Kruti Dev, so is every page without Devanagari
