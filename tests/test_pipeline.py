@@ -6,7 +6,7 @@ import pytest
 
 from ncert_rag.config import Tenant
 from ncert_rag.embed import HashingEmbedder
-from ncert_rag.extract import looks_garbled
+from ncert_rag.extract import fix_symbol_font, looks_garbled
 from ncert_rag.generate import generate_section, longest_shared_run, render_paper
 from ncert_rag.index import Index
 from ncert_rag.llm import EchoLLM
@@ -66,6 +66,15 @@ def test_path_parsing_and_allowlist():
 def test_garbled_hindi_detection():
     assert looks_garbled("Hkkjr ,d fo'kky ns'k gS ftlesa vusd jkT; gSa vkSj lHkh yksx jgrs gSa", "hindi")
     assert not looks_garbled("भारत एक विशाल देश है जिसमें अनेक राज्य हैं और सभी लोग मिलकर रहते हैं", "hindi")
+
+
+def test_symbol_font_recovery():
+    # Symbol math font: scattered glyphs are Greek letters and operators
+    assert fix_symbol_font("OP \uf05e AB, \uf071 = 30\uf0b0") == "OP ⊥ AB, θ = 30°"
+    # a whole text font shifted into the private-use area is plain ASCII
+    shifted = "".join(chr(0xF000 + ord(c)) for c in "the earth attracts")
+    assert fix_symbol_font(shifted) == "the earth attracts"
+    assert not looks_garbled(fix_symbol_font(shifted * 3), "english")
 
 
 def test_ingest_search_and_paper(tenant):
