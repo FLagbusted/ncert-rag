@@ -7,7 +7,8 @@ import pytest
 from ncert_rag.config import Tenant
 from ncert_rag.embed import HashingEmbedder
 from ncert_rag.extract import fix_symbol_font, looks_garbled
-from ncert_rag.generate import generate_section, longest_shared_run, render_paper
+from ncert_rag.generate import (generate_section, longest_shared_run, normalize_math,
+                                 render_paper)
 from ncert_rag.index import Index
 from ncert_rag.llm import EchoLLM
 from ncert_rag.paths import is_allowed, parse_source_path
@@ -75,6 +76,13 @@ def test_symbol_font_recovery():
     shifted = "".join(chr(0xF000 + ord(c)) for c in "the earth attracts")
     assert fix_symbol_font(shifted) == "the earth attracts"
     assert not looks_garbled(fix_symbol_font(shifted * 3), "english")
+
+
+def test_inverse_trig_query_uses_book_notation():
+    assert normalize_math("derivative of sin inverse x") == "derivative of sin–1 x"
+    assert normalize_math("tan^-1 x and arccos x") == "tan–1 x and cos–1 x"
+    assert normalize_math("inverse sine of x, sin⁻¹x") == "sin–1 of x, sin–1 x"
+    assert normalize_math("Is sine positive? inverse proportion") == "Is sine positive? inverse proportion"
 
 
 def test_ingest_search_and_paper(tenant):

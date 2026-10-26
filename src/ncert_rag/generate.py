@@ -49,12 +49,27 @@ QUERY_TRANSLATE_SYSTEM = (
     "Translate this school student's question into English for a textbook search. "
     "Use the standard English science/maths terms. Output only the translation.")
 _DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+_TRIG = "sin|cos|tan|cot|sec|cosec"
+_TRIG_NAMES = {"sine": "sin", "cosine": "cos", "tangent": "tan", "cotangent": "cot",
+               "secant": "sec", "cosecant": "cosec"}
+
+
+def normalize_math(question: str) -> str:
+    """Write inverse trig functions the way NCERT prints them ("sin–1 x"), so keyword search
+    matches: "sin inverse x", "inverse sine", "sin^-1", "arcsin", "sin⁻¹" -> "sin–1"."""
+    q = re.sub(rf"\binverse\s+({'|'.join(_TRIG_NAMES)})\b",
+               lambda m: _TRIG_NAMES[m[1].lower()] + "–1", question, flags=re.I)
+    q = re.sub(rf"\barc\s*({_TRIG})\b", r"\1–1", q, flags=re.I)
+    q = re.sub(rf"\b({_TRIG})\s*(?:inverse\b|\^\s*(?:\(\s*[-–−]\s*1\s*\)|[-–−]\s*1)|⁻¹|[-–−]1\b)",
+               r"\1–1", q, flags=re.I)
+    return re.sub(r"–1(?=\w)", "–1 ", q)
 
 
 def search_query(question: str, llm) -> str:
     """Hindi questions over English-medium books: multilingual embeddings miss technical
     terms (प्रकाश संश्लेषण lands on 'light'), so search with an English rendering of the
     question too. Only the question is translated, never book text."""
+    question = normalize_math(question)
     if not _DEVANAGARI.search(question):
         return question
     return f"{llm.complete(QUERY_TRANSLATE_SYSTEM, question).strip()} {question}"
