@@ -23,7 +23,7 @@ catch { Start-Process ollama -ArgumentList serve -WindowStyle Hidden; Start-Slee
 ollama pull $Model
 
 Write-Host "== Embedding model"
-& $py -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3')"
+& $py -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3', model_kwargs={'use_safetensors': False})"
 
 Write-Host "== Books"
 if (-not (Get-ChildItem Dataset -Recurse -Filter *.pdf -ErrorAction SilentlyContinue | Select-Object -First 1)) {

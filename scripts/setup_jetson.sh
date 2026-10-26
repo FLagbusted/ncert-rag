@@ -41,7 +41,7 @@ sleep 3
 
 echo "== Models"
 ~/.local/ollama/bin/ollama pull "$MODEL"
-.venv/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3')"
+.venv/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3', model_kwargs={'use_safetensors': False})"
 
 echo "== Tests"
 PYTHONPATH=src .venv/bin/pytest -q

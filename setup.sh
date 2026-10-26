@@ -28,7 +28,7 @@ else
   ollama pull "$MODEL"
 
   echo "== Embedding model"
-  .venv/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3')"
+  .venv/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3', model_kwargs={'use_safetensors': False})"
 fi
 
 echo "== Books"

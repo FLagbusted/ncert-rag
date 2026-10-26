@@ -34,7 +34,9 @@ class SentenceTransformerEmbedder:
     def __init__(self, model: str = "BAAI/bge-m3", fp16: bool = True):
         from sentence_transformers import SentenceTransformer
 
-        self.model = SentenceTransformer(model)
+        # bge-m3's main revision ships pytorch_model.bin; without use_safetensors=False,
+        # transformers also downloads a 2.2 GB safetensors conversion of the same weights
+        self.model = SentenceTransformer(model, model_kwargs={"use_safetensors": False})
         if fp16 and self.model.device.type == "cuda":
             self.model.half()  # ~2x faster on Jetson, same retrieval quality
 
