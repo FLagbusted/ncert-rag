@@ -61,8 +61,9 @@ def _ink(page):
     return ink
 
 
-def _long_rows(ink, min_run: float):
-    """Rows holding an unbroken run of ink at least `min_run` pixels long."""
+def _long_rows(ink, min_run: float, max_height: int = 6):
+    """Thin bands (at most `max_height` rows) whose rows each hold an unbroken run of ink
+    at least `min_run` pixels long: rules and banner bars. Taller bands are photos."""
     import numpy as np
 
     padded = np.pad(ink, ((0, 0), (1, 1))).astype(np.int8)
@@ -71,7 +72,19 @@ def _long_rows(ink, min_run: float):
     for r in np.nonzero(ink.sum(axis=1) >= min_run)[0]:
         starts, ends = np.nonzero(edges[r] == 1)[0], np.nonzero(edges[r] == -1)[0]
         rows[r] = ((ends - starts) >= min_run).any()
-    return rows
+    out = np.zeros_like(rows)
+    r = 0
+    while r < len(rows):
+        if rows[r]:
+            end = r
+            while end < len(rows) and rows[end]:
+                end += 1
+            if end - r <= max_height:
+                out[r:end] = True
+            r = end
+        else:
+            r += 1
+    return out
 
 
 def _px(r, shape) -> tuple[int, int, int, int]:
