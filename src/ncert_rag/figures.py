@@ -14,13 +14,13 @@ import json
 import re
 from pathlib import Path
 
-from .extract import _low_devanagari, fix_symbol_font, guess_printed_page
+from .extract import _low_devanagari, fill_printed_pages, fix_symbol_font, guess_printed_page
 from .krutidev import krutidev_to_unicode, looks_like_krutidev
 from .paths import SourceDoc
 
 # number group: "5.1", "2.1(a)" (sub-figures have their own captions)
 _CAPTION = re.compile(
-    r"^(Fig\.?|Figure|FIGURE|चित्र)\s*(\d{1,2}(?:\.\d{1,2}){1,2}(?:\([a-z]\))?)\s*[:.–-]?\s*(.*)$", re.S)
+    r"^(Fig\.?|Figure|FIGURE|चित्र)\s*(\d{1,2}(?:\.\d{1,2}){1,2}(?:\([a-z]\))?)\s*[:.–—-]?\s*(.*)$", re.S)
 # fake-bold text is printed several times over: "Figure 5.2 Figure 5.2 Figure 5.2"
 _REPEAT = re.compile(r"(\S.{2,40}?)(?:\s*\1){1,6}")
 _BODY_WORDS = 12    # a block this long is running text, not a figure label
@@ -180,13 +180,15 @@ def extract_figures(pdf_path: Path, doc: SourceDoc) -> list[dict]:
     with pymupdf.open(pdf_path) as pdf:
         texts = [fix_symbol_font(p.get_text("text", sort=True)) for p in pdf]
         kruti_doc = indic and any(looks_like_krutidev(t) for t in texts)
+        # the same printed page numbers as the chunks, so figures match cited pages
+        printed = [r["printed_page"] for r in fill_printed_pages(
+            [{"pdf_page": i, "printed_page": guess_printed_page(t)} for i, t in enumerate(texts, 1)])]
         for page, text in zip(pdf, texts):
             kruti = indic and (looks_like_krutidev(text) or (kruti_doc and _low_devanagari(text)))
             blocks = []
             for b in page.get_text("blocks"):
                 t = fix_symbol_font(b[4])
                 blocks.append((*b[:4], krutidev_to_unicode(t) if kruti else t))
-            printed = guess_printed_page(krutidev_to_unicode(text) if kruti else text)
             seen, ink = set(), None
             for b in blocks:
                 m = _CAPTION.match(_clean(b[4]))
@@ -198,7 +200,7 @@ def extract_figures(pdf_path: Path, doc: SourceDoc) -> list[dict]:
                 figures.append({
                     "doc_id": doc.doc_id,
                     "pdf_page": page.number + 1,
-                    "page": printed or page.number + 1,
+                    "page": printed[page.number] or page.number + 1,
                     "number": m[2],
                     "caption": _clean(m[3])[:200],
                     "bbox": (box := _figure_box(ink, b[:4], blocks, page.rect)),

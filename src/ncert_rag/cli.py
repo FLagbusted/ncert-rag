@@ -16,7 +16,7 @@ from .llm import get_llm
 from .ncert_import import apply_import, plan_import
 from .paths import BASIS_FILE, scan_sources
 from .figures import figures_for_hits, render_figure
-from .pipeline import build_figures, ingest
+from .pipeline import build_figures, ingest, reindex
 
 
 def _ctx(args):
@@ -67,6 +67,11 @@ def cmd_ingest(args):
     settings, tenant, allowlist = _ctx(args)
     stats = ingest(tenant, settings, allowlist)
     print(json.dumps({k: v for k, v in stats.items() if k != "problems"}))
+
+
+def cmd_reindex(args):
+    settings, tenant, allowlist = _ctx(args)
+    print(json.dumps(reindex(tenant, settings, allowlist)))
 
 
 def cmd_figures(args):
@@ -172,6 +177,7 @@ def main(argv=None):
     sp.add_argument("--dry-run", action="store_true")
     add("check", cmd_check)
     add("ingest", cmd_ingest)
+    add("reindex", cmd_reindex, help="re-chunk extracted pages and rebuild the index")
     sp = add("figures", cmd_figures, help="index figure locations (no re-embedding)")
     sp.add_argument("--redo", action="store_true", help="rebuild existing figure files")
     for name, fn in (("ask", cmd_ask),):

@@ -9,7 +9,7 @@ from pathlib import Path
 from .chunk import chunk_pages
 from .config import Tenant
 from .embed import get_embedder
-from .extract import extract_pdf, read_jsonl, write_jsonl
+from .extract import extract_pdf, fill_printed_pages, read_jsonl, write_jsonl
 from .figures import extract_figures, figures_path, write_figures
 from .index import Index
 from .paths import load_basis, scan_sources
@@ -70,6 +70,29 @@ def ingest(tenant: Tenant, settings: dict, allowlist: dict, log=print) -> dict:
     build_index(tenant, settings, all_chunks)
     return {"docs": len(docs), "chunks": len(all_chunks), "ocr_pages": ocr_pages,
             "problems": problems}
+
+
+def reindex(tenant: Tenant, settings: dict, allowlist: dict, log=print) -> dict:
+    """Re-chunk the already extracted pages and rebuild the index: for chunking or page
+    numbering changes, without the hour of PDF extraction."""
+    src = tenant.dir("sources")
+    docs, _ = scan_sources(src, allowlist)
+    ccfg = settings.get("chunking", {})
+    all_chunks = []
+    for doc in docs:
+        rel = Path(doc.doc_id)
+        pages_path = tenant.dir("extracted") / rel.parent / f"{rel.name}.pages.jsonl"
+        if not pages_path.exists():
+            log(f"  ! not extracted yet: {doc.doc_id}")
+            continue
+        pages = fill_printed_pages(read_jsonl(pages_path))
+        write_jsonl(pages, pages_path)
+        chunks = chunk_pages([p for p in pages if not p["needs_ocr"]], doc,
+                             ccfg.get("target_words", 220), ccfg.get("overlap_words", 40))
+        write_jsonl(chunks, tenant.dir("chunks") / rel.parent / f"{rel.name}.chunks.jsonl")
+        all_chunks.extend(chunks)
+    build_index(tenant, settings, all_chunks)
+    return {"docs": len(docs), "chunks": len(all_chunks)}
 
 
 def build_figures(tenant: Tenant, allowlist: dict, redo: bool = False, log=print) -> int:

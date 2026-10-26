@@ -131,6 +131,23 @@ def _legacy_page(page) -> str | None:
     return re.sub(_SLOT + "(.)", lambda m: kept[ord(m[1]) - 0xE100], text)
 
 
+def fill_printed_pages(records: list[dict]) -> list[dict]:
+    """Printed page = PDF page + a fixed offset within a chapter. Pages where no number was
+    found, or a stray number was taken for it, get the chapter's usual offset, so citations
+    never mix printed and PDF page numbers ("pp. 3-82")."""
+    from collections import Counter
+
+    offsets = Counter(r["printed_page"] - r["pdf_page"] for r in records if r.get("printed_page"))
+    if not offsets:
+        return records
+    offset, votes = offsets.most_common(1)[0]
+    if votes < 2 and len(records) > 2:   # one number alone is not a pattern
+        return records
+    for r in records:
+        r["printed_page"] = r["pdf_page"] + offset
+    return records
+
+
 def extract_pdf(pdf_path: Path, doc: SourceDoc) -> list[dict]:
     import pymupdf
 
@@ -164,7 +181,7 @@ def extract_pdf(pdf_path: Path, doc: SourceDoc) -> list[dict]:
                 "font": font,
             }
         )
-    return records
+    return fill_printed_pages(records)
 
 
 def write_jsonl(records: list[dict], out_path: Path) -> None:
