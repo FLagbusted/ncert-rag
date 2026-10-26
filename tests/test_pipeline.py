@@ -85,6 +85,14 @@ def test_walkman_ru_and_double_quote():
     assert krutidev_to_unicode("^^osn** osQ fiQj") == "‘‘वेद’’ के फिर"
 
 
+def test_printed_pages_follow_chapter_offset():
+    from ncert_rag.extract import fill_printed_pages
+    pages = lambda nums: [{"pdf_page": i, "printed_page": n} for i, n in enumerate(nums, 1)]
+    got = lambda nums: [r["printed_page"] for r in fill_printed_pages(pages(nums))]
+    assert got([None, 82, 83, 3]) == [81, 82, 83, 84]          # gap and stray number fixed
+    assert got([None, 1857, None, None]) == [None] * 4          # a lone year is not a page
+
+
 def test_fake_bold_collapsed():
     assert collapse_overprint("UnitUnitUnit HaloalkanesHaloalkanes andandand") == "Unit Haloalkanes and"
     assert collapse_overprint("QUESTIONS\nQUESTIONS\nQUESTIONS\n1. Why?\n") == "QUESTIONS\n1. Why?\n"

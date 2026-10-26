@@ -139,12 +139,14 @@ def fill_printed_pages(records: list[dict]) -> list[dict]:
 
     offsets = Counter(r["printed_page"] - r["pdf_page"] for r in records if r.get("printed_page"))
     if not offsets:
+        for r in records:
+            r["printed_page"] = None
         return records
     offset, votes = offsets.most_common(1)[0]
-    if votes < 2 and len(records) > 2:   # one number alone is not a pattern
-        return records
+    if votes < 2 and len(records) > 2:
+        offset = None   # one number alone is not a pattern (may be a year): cite PDF pages
     for r in records:
-        r["printed_page"] = r["pdf_page"] + offset
+        r["printed_page"] = None if offset is None else r["pdf_page"] + offset
     return records
 
 
