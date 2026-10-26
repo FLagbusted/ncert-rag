@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 410" width="880" height="410" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Data layout: one folder per tenant with sources, extracted, chunks, index, outputs and logs</title>
+  <style>
+    .box   { fill: #f6f8fa; stroke: #d0d7de; }
+    .in    { fill: #fff8c5; stroke: #d4a72c; }
+    .build { fill: #ddf4ff; stroke: #54aeff; }
+    .ok    { fill: #dafbe1; stroke: #4ac26b; }
+    .t     { fill: #1f2328; }
+    .m     { fill: #59636e; }
+    .line  { stroke: #8c959f; fill: none; }
+    .mono  { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    @media (prefers-color-scheme: dark) {
+      .box   { fill: #161b22; stroke: #3d444d; }
+      .in    { fill: #272115; stroke: #9e6a03; }
+      .build { fill: #121d2f; stroke: #1f6feb; }
+      .ok    { fill: #12261e; stroke: #238636; }
+      .t     { fill: #e6edf3; }
+      .m     { fill: #9198a1; }
+      .line  { stroke: #656c76; }
+    }
+  </style>
+
+  <text x="20" y="26" font-size="15" font-weight="600" class="t">3 · Where everything lives (one folder per school)</text>
+
+  <!-- tree lines -->
+  <g class="line" stroke-width="1.5">
+    <path d="M200,207 H230"/>
+    <path d="M230,66 V346"/>
+    <path d="M230,66 H260"/><path d="M230,122 H260"/><path d="M230,178 H260"/>
+    <path d="M230,234 H260"/><path d="M230,290 H260"/><path d="M230,346 H260"/>
+  </g>
+
+  <!-- root -->
+  <rect x="20" y="189" width="180" height="36" rx="8" class="box"/>
+  <text x="110" y="212" text-anchor="middle" font-size="12" font-weight="600" class="t mono">data/tenants/school/</text>
+
+  <!-- folders -->
+  <g font-size="12" font-weight="600" class="mono">
+    <rect x="260" y="49" width="120" height="34" rx="7" class="in"/>
+    <text x="320" y="70" text-anchor="middle" class="t">sources/</text>
+    <rect x="260" y="105" width="120" height="34" rx="7" class="build"/>
+    <text x="320" y="126" text-anchor="middle" class="t">extracted/</text>
+    <rect x="260" y="161" width="120" height="34" rx="7" class="build"/>
+    <text x="320" y="182" text-anchor="middle" class="t">chunks/</text>
+    <rect x="260" y="217" width="120" height="34" rx="7" class="build"/>
+    <text x="320" y="238" text-anchor="middle" class="t">index/</text>
+    <rect x="260" y="273" width="120" height="34" rx="7" class="ok"/>
+    <text x="320" y="294" text-anchor="middle" class="t">outputs/</text>
+    <rect x="260" y="329" width="120" height="34" rx="7" class="box"/>
+    <text x="320" y="350" text-anchor="middle" class="t">logs/</text>
+  </g>
+
+  <!-- what is inside -->
+  <g font-size="11.5">
+    <text x="400" y="62" font-size="11" class="t mono">ncert/class10/english/science/jesc1_2026-27/ch06.pdf</text>
+    <text x="400" y="79" class="m">PDFs, symlinked from Dataset/ · LICENCE_BASIS.yaml per publisher</text>
+
+    <text x="400" y="118" font-size="11" class="t mono">…/ch06.pages.jsonl</text>
+    <text x="400" y="135" class="m">one record per page: text, printed page number, needs_ocr</text>
+
+    <text x="400" y="174" font-size="11" class="t mono">…/ch06.chunks.jsonl</text>
+    <text x="400" y="191" class="m">~220-word passages tagged with class, subject, chapter, pages</text>
+
+    <text x="400" y="230" font-size="11" class="t mono">vectors.npy · meta.jsonl · bm25.json · manifest.json</text>
+    <text x="400" y="247" class="m">the searchable index that ./rag ask and ./rag paper read</text>
+
+    <text x="400" y="286" class="t">question papers and answer keys</text>
+    <text x="400" y="303" class="m">written by ./rag paper</text>
+
+    <text x="400" y="342" font-size="11" class="t mono">provenance.jsonl · query logs</text>
+    <text x="400" y="359" class="m">which file, its sha256, licence basis and date, for audits</text>
+  </g>
+
+  <!-- legend -->
+  <g font-size="11" class="m">
+    <rect x="20" y="386" width="12" height="12" rx="3" class="in"/>
+    <text x="38" y="396">your books (input)</text>
+    <rect x="170" y="386" width="12" height="12" rx="3" class="build"/>
+    <text x="188" y="396">built by ./rag ingest</text>
+    <rect x="330" y="386" width="12" height="12" rx="3" class="ok"/>
+    <text x="348" y="396">generated for teachers</text>
+  </g>
+</svg>

@@ -34,10 +34,10 @@ fi
 echo "== Books"
 if ! find Dataset -name '*.pdf' -print -quit 2>/dev/null | grep -q .; then
   .venv/bin/hf download "$DATASET_REPO" --repo-type dataset --local-dir Dataset \
-    || { echo "HF download failed (private repo? run: .venv/bin/hf auth login). Trying ncert.nic.in";
-         .venv/bin/python scripts/fetch_ncert.py Dataset 9 10 11; }
+    || echo "HF download failed (private repo? run: .venv/bin/hf auth login). Using ncert.nic.in"
 fi
-.venv/bin/python scripts/fetch_ncert.py Dataset 12 || echo "Class 12 download incomplete; re-run later"
+# fills in every book the HF copy lacks; skips books already present
+.venv/bin/python scripts/fetch_ncert.py Dataset || echo "Some books failed to download; re-run setup later"
 
 echo "== Index (slow on CPU: allow an hour or more)"
 ./rag init --tenant "$TENANT"

@@ -42,12 +42,55 @@ BOOKS = {
     "hks": ("hindi", "hindi"), "hkr": ("hindi", "hindi"), "hsp": ("hindi", "hindi"),
     "hsy": ("hindi", "hindi"), "har": ("hindi", "hindi"), "hvt": ("hindi", "hindi"),
     "han": ("hindi", "hindi"), "hat": ("hindi", "hindi"), "hga": ("hindi", "hindi"),
-    # Sanskrit: Shemushi and the 2026 reader
+    # English: First Flight, Footprints, Words and Expressions, Woven Words, Kaleidoscope
+    "eff": ("english", "english"), "efp": ("english", "english"),
+    "ewe": ("english", "english"), "eww": ("english", "english"),
+    "ekl": ("english", "english"),
+    # Sanskrit: Shemushi (2026 reader / class 10), Vyakaranavithi, Abhyaswaan Bhav,
+    # Bhaswati, Shaswati
     "hsh": ("sanskrit", "sanskrit"), "sanskritr2": ("sanskrit", "sanskrit"),
+    "hsk": ("sanskrit", "sanskrit"), "hva": ("sanskrit", "sanskrit"),
+    "sab": ("sanskrit", "sanskrit"),
+    "eac": ("english", "accountancy"), "hac": ("hindi", "accountancy"),
+    "eca": ("english", "accountancy"),
+    "ebs": ("english", "business-studies"), "hbs": ("hindi", "business-studies"),
+    "eec": ("english", "economics"), "hec": ("hindi", "economics"),
+    "egy": ("english", "geography"), "hgy": ("hindi", "geography"),
+    "ehs": ("english", "history"), "hhs": ("hindi", "history"),
+    "eps": ("english", "political-science"), "hps": ("hindi", "political-science"),
+    "epy": ("english", "psychology"), "hpy": ("hindi", "psychology"),
+    "esy": ("english", "sociology"),
+    "ehe": ("english", "home-science"), "hhe": ("hindi", "home-science"),
+    "ehh": ("hindi", "home-science"),  # Manav Paristhitiki, class 12 (sic: "e" code)
+    "ebt": ("english", "biotechnology"), "ecs": ("english", "computer-science"),
+    "eip": ("english", "informatics-practices"),
+}
+# Codes that mean something else in classes 11-12: Statistics for Economics / Sankhyiki
+# (class 9 "est" is social science), Sociology (class 10 "hsy" is Sanchayan)
+SENIOR_BOOKS = {
+    "est": ("english", "economics"), "hst": ("hindi", "economics"),
+    "hsy": ("hindi", "sociology"),
 }
 
-# Part-2 books whose chapter number is drawn as artwork, so detect_chapter cannot read it
-KNOWN_OFFSETS = {"iemh2": 8}
+
+def book_subject(cls_letter: str, code: str) -> tuple[str, str] | None:
+    if cls_letter in "kl" and code in SENIOR_BOOKS:
+        return SENIOR_BOOKS[code]
+    return BOOKS.get(code)
+
+# Part-2/3 books whose chapter number detect_chapter cannot read (drawn as artwork, Kruti
+# Dev text, "Theme FIVE") or misreads; checked against each book's first page
+KNOWN_OFFSETS = {
+    "iemh2": 8,
+    "khch2": 6, "khph2": 7,
+    "lech2": 5, "lhch2": 5, "lhmh2": 6, "lhph2": 8,
+    "lehs2": 4, "lhhs2": 4, "lehs3": 8, "lhhs3": 8,  # Themes in Indian History II, III
+    "kehe2": 7, "khhe2": 7, "lehe2": 7, "lehh2": 7,  # Human Ecology part II
+    # separate books that restart at chapter 1
+    **dict.fromkeys("jess2 jess3 jess4 jhss2 jhss3 jhss4 jewe2 keac2 khac2 leac2 lhac2 "
+                    "kegy2 khgy2 khgy3 legy3 lhgy2 lhgy3 khps2 leps2 lhps2 khsy2 lesy2 "
+                    "lhsy2 lhec2 khsk2 lhsk2".split(), 0),
+}
 
 
 def _first_page_text(pdf: Path) -> str:
@@ -83,7 +126,7 @@ def plan_import(dataset: Path, default_edition: str = "2026-27") -> tuple[list[t
                 notes.append(f"not an ncert.nic.in chapter file, skipped: {pdf} "
                              "(use scripts/fetch_ncert.py)")
             continue  # prelims, answers, appendices, supplements
-        if m["code"] not in BOOKS:
+        if book_subject(m["cls"], m["code"]) is None:
             notes.append(f"unknown book code {m['code']!r}: {pdf}")
             continue
         books.setdefault((m["cls"], m["code"], m["part"]), []).append((int(m["ch"]), pdf))
@@ -91,7 +134,7 @@ def plan_import(dataset: Path, default_edition: str = "2026-27") -> tuple[list[t
     plan = []
     for (cls_letter, code, part), files in sorted(books.items()):
         files.sort()
-        medium, subject = BOOKS[code]
+        medium, subject = book_subject(cls_letter, code)
         book_code = f"{cls_letter}{code}{part}"
         first_no, first_pdf = files[0]
         text = _first_page_text(first_pdf)

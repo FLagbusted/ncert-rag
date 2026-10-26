@@ -3,13 +3,24 @@
 Cited Q&A and CBSE-pattern question papers over NCERT textbooks (classes 9–12), running
 fully offline. Answers cite book, chapter and printed page.
 
-Pipeline: PDF → per-page text (PyMuPDF, Kruti Dev → Unicode for legacy Hindi books) →
-section-aware chunks (~220 words, 40 overlap) → hybrid index (`BAAI/bge-m3` dense + BM25,
-fused with RRF) → local LLM (`gemma4:12b` via Ollama) or Claude.
+## How it works
+
+<p align="center"><img src="docs/img/ingest.svg" width="100%" alt="Build the index: books, import, extract, chunk, index"></p>
+
+The books are processed once: text is pulled from each page, split into ~220-word passages,
+and stored in a hybrid index (`BAAI/bge-m3` vectors for meaning, BM25 for exact words).
+
+<p align="center"><img src="docs/img/ask.svg" width="100%" alt="Answer a question: prepare, hybrid search, top 6 chunks, local LLM, copy guard, cited answer"></p>
+
+A question searches that index both ways, the two rankings are fused (RRF), and the six best
+passages go to the local LLM (`gemma4:12b` via Ollama, or Claude). The answer must cite them,
+and a copy guard stops it from reproducing the book verbatim.
 
 Books: [IWontHug/ncert-textbooks](https://huggingface.co/datasets/IWontHug/ncert-textbooks)
-on Hugging Face (official NCERT chapter PDFs, classes 9–11). Class 12 is fetched from
-ncert.nic.in. Neither the books nor `data/` are in this git repo.
+on Hugging Face (official NCERT chapter PDFs), topped up from ncert.nic.in: 154 books for
+classes 9–12, English/Hindi/Sanskrit medium, core subjects (science, maths, social
+science, languages, commerce, humanities, CS/IP, biotechnology). Urdu-medium, vocational,
+arts, music and crafts books are left out. Neither the books nor `data/` are in this git repo.
 
 ## 1. Setup (one command)
 
@@ -29,8 +40,8 @@ The setup script:
 1. creates `.venv` and installs `requirements.txt` (Jetson: keeps the JetPack CUDA torch);
 2. installs Ollama if it's missing (macOS: install the app from ollama.com first), then pulls
    `gemma4:12b` and `BAAI/bge-m3`;
-3. downloads the books from Hugging Face into `Dataset/`, falling back to ncert.nic.in, and
-   fetches class 12 from ncert.nic.in;
+3. downloads the books from Hugging Face into `Dataset/`, then fetches any missing book from
+   ncert.nic.in (the server drops large zips often; re-running retries only what's missing);
 4. runs `init`, `import-ncert` and `ingest` for the tenant (`school` here).
 
 While the HF dataset is private, log in first with an account that can access it:
@@ -42,7 +53,7 @@ finished steps. Override defaults with `MODEL=...` or `DATASET_REPO=...`.
 
 ```bash
 .venv/bin/hf download IWontHug/ncert-textbooks --repo-type dataset --local-dir Dataset
-python scripts/fetch_ncert.py Dataset 12            # or: Dataset leph1 leph2 (specific books)
+python scripts/fetch_ncert.py Dataset               # missing books; or: Dataset 12 / Dataset leph1 leph2
 ./rag init         --tenant school
 ./rag import-ncert --tenant school Dataset --dry-run   # review the mapping
 ./rag import-ncert --tenant school Dataset             # symlinks into data/ (--copy on Windows)
@@ -110,6 +121,8 @@ in the prompt and mapped back to pages afterwards. Hindi questions over English-
 books translate only the question, never book text.
 
 ## Data layout
+
+<p align="center"><img src="docs/img/data-layout.svg" width="100%" alt="Data layout: sources, extracted, chunks, index, outputs, logs"></p>
 
 ```
 data/tenants/<tenant>/

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" width="880" height="420" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Answering a question: prepare, hybrid search, top 6, LLM, copy guard, cited answer</title>
+  <style>
+    .box   { fill: #f6f8fa; stroke: #d0d7de; }
+    .build { fill: #ddf4ff; stroke: #54aeff; }
+    .ok    { fill: #dafbe1; stroke: #4ac26b; }
+    .pill  { fill: #ffffff; stroke: #54aeff; }
+    .t     { fill: #1f2328; }
+    .m     { fill: #59636e; }
+    .g     { fill: #1a7f37; }
+    .y     { fill: #9a6700; }
+    .r     { fill: #cf222e; }
+    .line  { stroke: #8c959f; fill: none; }
+    .head  { fill: #8c959f; }
+    .mono  { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    @media (prefers-color-scheme: dark) {
+      .box   { fill: #161b22; stroke: #3d444d; }
+      .build { fill: #121d2f; stroke: #1f6feb; }
+      .ok    { fill: #12261e; stroke: #238636; }
+      .pill  { fill: #0d1117; stroke: #1f6feb; }
+      .t     { fill: #e6edf3; }
+      .m     { fill: #9198a1; }
+      .g     { fill: #3fb950; }
+      .y     { fill: #d29922; }
+      .r     { fill: #f85149; }
+      .line  { stroke: #656c76; }
+      .head  { fill: #656c76; }
+    }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="head"/>
+    </marker>
+  </defs>
+
+  <text x="30" y="30" font-size="15" font-weight="600" class="t">2 · Answer a question</text>
+  <text x="850" y="30" font-size="11" text-anchor="end" class="m mono">./rag ask</text>
+
+  <g font-size="11">
+    <!-- question -->
+    <rect x="30" y="56" width="150" height="140" rx="8" class="box"/>
+    <text x="105" y="82" text-anchor="middle" font-size="14" font-weight="600" class="t">Question</text>
+    <text x="105" y="106" text-anchor="middle" font-style="italic" class="t">“What is the function</text>
+    <text x="105" y="122" text-anchor="middle" font-style="italic" class="t">of the stomata?”</text>
+    <text x="105" y="152" text-anchor="middle" class="m">filters: class, subject,</text>
+    <text x="105" y="168" text-anchor="middle" class="m">medium, chapters</text>
+
+    <!-- prepare -->
+    <rect x="210" y="56" width="170" height="140" rx="8" class="box"/>
+    <text x="295" y="82" text-anchor="middle" font-size="14" font-weight="600" class="t">Prepare query</text>
+    <text x="295" y="106" text-anchor="middle" class="m">sin inverse x → sin–1 x</text>
+    <text x="295" y="122" text-anchor="middle" class="m">(NCERT’s own notation)</text>
+    <text x="295" y="152" text-anchor="middle" class="m">Hindi question → also</text>
+    <text x="295" y="168" text-anchor="middle" class="m">search in English</text>
+
+    <!-- hybrid search -->
+    <rect x="410" y="56" width="260" height="140" rx="8" class="build"/>
+    <text x="540" y="80" text-anchor="middle" font-size="14" font-weight="600" class="t">Hybrid search</text>
+    <rect x="422" y="92" width="112" height="40" rx="6" class="pill"/>
+    <text x="478" y="109" text-anchor="middle" font-weight="600" class="t">bge-m3</text>
+    <text x="478" y="124" text-anchor="middle" class="m">by meaning</text>
+    <rect x="546" y="92" width="112" height="40" rx="6" class="pill"/>
+    <text x="602" y="109" text-anchor="middle" font-weight="600" class="t">BM25</text>
+    <text x="602" y="124" text-anchor="middle" class="m">by exact words</text>
+    <rect x="470" y="156" width="140" height="28" rx="6" class="pill"/>
+    <text x="540" y="174" text-anchor="middle" class="t">RRF fusion (k = 60)</text>
+
+    <!-- top 6 -->
+    <rect x="700" y="56" width="150" height="140" rx="8" class="box"/>
+    <text x="775" y="82" text-anchor="middle" font-size="14" font-weight="600" class="t">Top 6 chunks</text>
+    <text x="775" y="106" text-anchor="middle" class="m">tagged S1 … S6</text>
+    <text x="775" y="122" text-anchor="middle" class="m">(short tags: small</text>
+    <text x="775" y="138" text-anchor="middle" class="m">models copy them right)</text>
+    <text x="775" y="168" text-anchor="middle" class="m">+ book, chapter, page</text>
+
+    <!-- LLM -->
+    <rect x="30" y="256" width="220" height="140" rx="8" class="build"/>
+    <text x="140" y="282" text-anchor="middle" font-size="14" font-weight="600" class="t">Local LLM</text>
+    <text x="140" y="308" text-anchor="middle" font-size="12" class="t mono">gemma4:12b</text>
+    <text x="140" y="326" text-anchor="middle" class="m">via Ollama, fully offline</text>
+    <text x="140" y="356" text-anchor="middle" class="m">answers only from S1…S6,</text>
+    <text x="140" y="372" text-anchor="middle" class="m">citing them like [S2]</text>
+
+    <!-- copy guard -->
+    <rect x="290" y="256" width="260" height="140" rx="8" class="box"/>
+    <text x="420" y="282" text-anchor="middle" font-size="14" font-weight="600" class="t">Copy guard</text>
+    <text x="420" y="306" text-anchor="middle" class="m">copies ≥ 12 words in a row</text>
+    <text x="420" y="322" text-anchor="middle" class="m">from the book?</text>
+    <text x="310" y="350" class="g" font-weight="600">no</text>
+    <text x="356" y="350" class="m">→ keep the answer</text>
+    <text x="310" y="368" class="y" font-weight="600">yes</text>
+    <text x="356" y="368" class="m">→ rewrite once</text>
+    <text x="310" y="386" class="r" font-weight="600">again</text>
+    <text x="356" y="386" class="m">→ cite pages only</text>
+
+    <!-- answer -->
+    <rect x="590" y="256" width="260" height="140" rx="8" class="ok"/>
+    <text x="720" y="282" text-anchor="middle" font-size="14" font-weight="600" class="t">Cited answer</text>
+    <text x="606" y="308" class="t">Stomata are tiny pores that</text>
+    <text x="606" y="324" class="t">allow gas exchange … [S2]</text>
+    <text x="606" y="354" font-size="10.5" class="m mono">[S2] NCERT Class 10 Science</text>
+    <text x="606" y="370" font-size="10.5" class="m mono">Ch. 5, pp. 4–5</text>
+  </g>
+
+  <g class="line" stroke-width="1.5" fill="none">
+    <!-- row 1 -->
+    <path d="M181,126 h27" marker-end="url(#a)"/>
+    <path d="M381,126 h27" marker-end="url(#a)"/>
+    <path d="M671,126 h27" marker-end="url(#a)"/>
+    <!-- inside search -->
+    <path d="M478,133 L525,155" stroke-width="1.2" marker-end="url(#a)"/>
+    <path d="M602,133 L555,155" stroke-width="1.2" marker-end="url(#a)"/>
+    <!-- wrap to row 2 -->
+    <path d="M775,197 V226 H140 V254" marker-end="url(#a)"/>
+    <!-- row 2 -->
+    <path d="M251,326 h37" marker-end="url(#a)"/>
+    <path d="M551,326 h37" marker-end="url(#a)"/>
+  </g>
+  <text x="457" y="220" font-size="11" text-anchor="middle" class="m">prompt = sources + question</text>
+</svg>

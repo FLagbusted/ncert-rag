@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .config import REPO_ROOT, Tenant, load_settings, load_yaml
 from .embed import get_embedder
-from .generate import answer, generate_section, render_paper, search_query
+from .generate import answer, generate_section, normalize_math, render_paper, search_query
 from .index import Index
 from .llm import get_llm
 from .ncert_import import apply_import, plan_import
@@ -78,7 +78,8 @@ def cmd_ask(args):
     settings, tenant, _ = _ctx(args)
     idx, emb, llm = Index.load(tenant.dir("index")), get_embedder(settings), get_llm(settings)
     r = settings.get("retrieval", {})
-    query = search_query(args.question, llm) if args.medium != "hindi" else args.question
+    query = (search_query(args.question, llm) if args.medium != "hindi"
+             else normalize_math(args.question))
     hits = idx.search(query, emb, r.get("top_k", 6), r.get("rrf_k", 60), _filters(args))
     out = answer(args.question, hits, llm,
                  settings.get("copy_guard", {}).get("max_shared_words", 12))
