@@ -143,17 +143,21 @@ def cmd_eval(args):
     "medium": "english", "chapter": 6, "expected_pages": [98, 99]}"""
     settings, tenant, _ = _ctx(args)
     idx, emb = Index.load(tenant.dir("index")), get_embedder(settings)
-    gold = [json.loads(l) for l in open(args.gold, encoding="utf-8") if l.strip()]
-    hit = 0
-    for g in gold:
-        res = idx.search(g["question"], emb, args.k, filters={
-            "class": g["class"], "subject": g["subject"], "medium": g["medium"]})
-        ok = any(r.get("chapter") == g["chapter"] and set(r["pages"]) & set(g["expected_pages"])
-                 for r in res)
-        hit += ok
-        if not ok:
-            print(f"  miss: {g['question'][:70]}")
-    print(f"hit@{args.k}: {hit}/{len(gold)} = {hit / max(1, len(gold)):.2%}")
+    total = hits = 0
+    for path in args.gold:
+        gold = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+        hit = 0
+        for g in gold:
+            res = idx.search(normalize_math(g["question"]), emb, args.k, filters={
+                "class": g["class"], "subject": g["subject"], "medium": g["medium"]})
+            ok = any(r.get("chapter") == g["chapter"] and set(r["pages"]) & set(g["expected_pages"])
+                     and r.get("book_code") == g.get("book_code", r.get("book_code")) for r in res)
+            hit += ok
+            if not ok:
+                print(f"  miss: {g['question'][:70]}")
+        print(f"{Path(path).name}: hit@{args.k} {hit}/{len(gold)}")
+        total, hits = total + len(gold), hits + hit
+    print(f"overall hit@{args.k}: {hits}/{total} = {hits / max(1, total):.2%}")
 
 
 def main(argv=None):
@@ -193,7 +197,7 @@ def main(argv=None):
     sp.add_argument("--blueprint", required=True)
     sp.add_argument("--chapters", type=int, nargs="+", required=True)
     sp = add("eval", cmd_eval)
-    sp.add_argument("--gold", required=True)
+    sp.add_argument("--gold", required=True, nargs="+", help="one or more gold .jsonl files")
     sp.add_argument("-k", type=int, default=5)
 
     args = p.parse_args(argv)

@@ -8,6 +8,10 @@ that answers it. File: `eval/gold/<class>_<subject>_<medium>.jsonl`
  "medium": "english", "chapter": 6, "expected_pages": [98]}
 ```
 
-Run: `python -m ncert_rag.cli eval --tenant demo-school --gold eval/gold/10_science_english.jsonl`
+Run: `./rag eval --tenant <tenant> --gold eval/gold/*.jsonl -k 6`
+
+Seeds: `eval/seeds.jsonl` holds questions with short anchor terms instead of pages;
+`python scripts/resolve_gold.py data/tenants/<tenant> eval/seeds.jsonl eval/gold` finds the
+answering chapter and pages from the indexed text (not from the retriever being tested).
 
 Re-run every time a textbook edition changes.

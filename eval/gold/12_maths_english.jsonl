@@ -1,0 +1,4 @@
+{"question": "What is the derivative of sin inverse x?", "class": 12, "subject": "maths", "medium": "english", "chapter": 5, "book_code": "lemh1", "expected_pages": [21, 22]}
+{"question": "What is an integrating factor of a linear differential equation?", "class": 12, "subject": "maths", "medium": "english", "book_code": "lemh2", "chapter": 9, "expected_pages": [23, 24, 25, 30]}
+{"question": "When is a matrix skew symmetric?", "class": 12, "subject": "maths", "medium": "english", "book_code": "lemh1", "chapter": 3, "expected_pages": [30, 31, 32]}
+{"question": "What does Bayes' theorem state?", "class": 12, "subject": "maths", "medium": "english", "book_code": "lemh2", "chapter": 13, "expected_pages": [18, 20, 21]}
