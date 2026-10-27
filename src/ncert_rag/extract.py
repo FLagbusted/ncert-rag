@@ -171,6 +171,7 @@ def extract_pdf(pdf_path: Path, doc: SourceDoc) -> list[dict]:
         elif indic and (looks_like_krutidev(text) or (kruti_doc and _low_devanagari(text))):
             text, font = krutidev_to_unicode(text), "krutidev"
         text = unicodedata.normalize("NFC", collapse_overprint(fix_symbol_font(text)))
+        text = text.replace("\u200d", "").replace("\u200c", "")   # joiners split words
         records.append(
             {
                 "doc_id": doc.doc_id,

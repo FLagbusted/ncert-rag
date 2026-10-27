@@ -11,7 +11,8 @@ _TOKEN = re.compile(r"[\wऀ-ॿ]+", re.UNICODE)
 
 
 def tokenize(text: str) -> list[str]:
-    return [t.lower() for t in _TOKEN.findall(text)]
+    # zero-width (non-)joiners inside Devanagari words (संश्‍लेषण) would split them in two
+    return [t.lower() for t in _TOKEN.findall(text.replace("\u200d", "").replace("\u200c", ""))]
 
 
 class HashingEmbedder:
