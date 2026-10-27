@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -138,26 +139,55 @@ def cmd_paper(args):
     print(f"Wrote {out / f'paper-{stamp}.md'} and answer key")
 
 
+def _gold_hit(r: dict, g: dict) -> bool:
+    return (r.get("chapter") == g["chapter"] and bool(set(r["pages"]) & set(g["expected_pages"]))
+            and r.get("book_code") == g.get("book_code", r.get("book_code")))
+
+
 def cmd_eval(args):
     """Gold file lines: {"question": str, "class": 10, "subject": "science",
-    "medium": "english", "chapter": 6, "expected_pages": [98, 99]}"""
+    "medium": "english", "book_code": "jesc1", "chapter": 6, "expected_pages": [98, 99]}
+
+    With --answers, also generates each answer and counts how many cite a gold page, say
+    "not covered", or fall back to page pointers (copy guard); every answer is written to
+    outputs/ for reading."""
     settings, tenant, _ = _ctx(args)
     idx, emb = Index.load(tenant.dir("index")), get_embedder(settings)
+    llm = get_llm(settings) if args.answers else None
+    guard = settings.get("copy_guard", {}).get("max_shared_words", 12)
     total = hits = 0
+    outcomes, records = Counter(), []
     for path in args.gold:
         gold = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
         hit = 0
         for g in gold:
             res = idx.search(normalize_math(g["question"]), emb, args.k, filters={
                 "class": g["class"], "subject": g["subject"], "medium": g["medium"]})
-            ok = any(r.get("chapter") == g["chapter"] and set(r["pages"]) & set(g["expected_pages"])
-                     and r.get("book_code") == g.get("book_code", r.get("book_code")) for r in res)
+            ok = any(_gold_hit(r, g) for r in res)
             hit += ok
             if not ok:
                 print(f"  miss: {g['question'][:70]}")
+            if llm:
+                out = answer(g["question"], res, llm, guard)
+                cited = [r for r in res if any(c.endswith(citation_label(r)) for c in out["citations"])]
+                outcome = ("guarded" if out["guarded"] else
+                           "not_covered" if not out["citations"] else
+                           "cites_gold" if any(_gold_hit(r, g) for r in cited) else "cites_other")
+                outcomes[outcome] += 1
+                records.append({**g, "outcome": outcome, "answer": out["answer"],
+                                "citations": out["citations"]})
+                print(f"  {outcome:12s} {g['question'][:60]}", flush=True)
         print(f"{Path(path).name}: hit@{args.k} {hit}/{len(gold)}")
         total, hits = total + len(gold), hits + hit
     print(f"overall hit@{args.k}: {hits}/{total} = {hits / max(1, total):.2%}")
+    if llm:
+        out_dir = tenant.dir("outputs")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_file = out_dir / f"eval-answers-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
+        out_file.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records),
+                            encoding="utf-8")
+        print("answers: " + ", ".join(f"{k} {v}" for k, v in outcomes.most_common())
+              + f" (of {sum(outcomes.values())}); written to {out_file}")
 
 
 def main(argv=None):
@@ -199,6 +229,8 @@ def main(argv=None):
     sp = add("eval", cmd_eval)
     sp.add_argument("--gold", required=True, nargs="+", help="one or more gold .jsonl files")
     sp.add_argument("-k", type=int, default=5)
+    sp.add_argument("--answers", action="store_true",
+                    help="also generate answers and check their citations (slow: LLM per question)")
 
     args = p.parse_args(argv)
     return args.fn(args) or 0
