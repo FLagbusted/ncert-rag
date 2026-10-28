@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from .embed import tokenize
+from .embed import _TOKEN as _WORD, tokenize
 
 ANSWER_SYSTEM = (
     "You help CBSE teachers and students. Answer ONLY from the numbered sources. "
@@ -17,7 +17,7 @@ ANSWER_SYSTEM = (
 # can make them wrong, so an answer may carry one short quoted statement; the rest of it
 # still passes the copy guard.
 QUOTE_RULE = ("If the question asks to state or define something (a definition, law, theorem "
-              "or principle), you may give the book's exact statement once, in double quotes, "
+              "or principle), you may give the book's exact statement once, "
               "at most {n} words, with its source tag; explain everything else in your own "
               "words.")
 
@@ -138,21 +138,41 @@ STRICT_RETRY = ("Your previous draft copied a long passage from the sources. Rew
                 "answer fully in your own words, shorter, keeping the source ids.")
 
 
-_QUOTE = re.compile(r'"([^"]+)"|“([^”]+)”')
+def shared_spans(candidate: str, source: str, min_words: int) -> list[tuple[int, int]]:
+    """Character spans of the candidate that repeat the source word for word, at least
+    min_words long (overlapping runs merged). Punctuation and quote marks do not matter,
+    so a statement is found however the model sets it off."""
+    words = list(_WORD.finditer(candidate))
+    a, b = [w[0].lower() for w in words], tokenize(source)
+    runs, prev = [], [0] * (len(b) + 1)
+    for i, x in enumerate(a):
+        cur = [0] * (len(b) + 1)
+        for j, y in enumerate(b, 1):
+            if x == y:
+                cur[j] = prev[j - 1] + 1
+        n = max(cur)
+        if n >= min_words:
+            if runs and runs[-1][1] >= i - n:   # touches the run before: extend it
+                runs[-1][1] = i
+            else:
+                runs.append([i - n + 1, i])
+        prev = cur
+    return [(words[s].start(), words[e].end()) for s, e in runs]
 
 
-def unquoted(text: str, max_quote_words: int) -> tuple[str, bool]:
-    """The answer with its one allowed quote cut out (a marker keeps a copied run from
-    joining across it), and whether there was one. Only the first quoted span counts, and
-    only if it is short enough; anything else stays in for the copy guard."""
-    m = _QUOTE.search(text) if max_quote_words else None
-    if not m or len(tokenize(m[1] or m[2])) > max_quote_words:
-        return text, False
-    return text[:m.start()] + " ⟨quote⟩ " + text[m.end():], True
+def _as_quote(text: str, span: tuple[int, int]) -> str:
+    """Mark the allowed verbatim statement as a quote, unless the model already did."""
+    s, e = span
+    if re.search(r'["“]\W*$', text[:s]):
+        return text
+    return f"{text[:s]}“{text[s:e]}”{text[e:]}"
 
 
 def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
            max_quote_words: int = 0) -> dict:
+    """An answer may repeat the book word for word in one place only: one statement of at
+    most max_quote_words words, cited; it is shown in quotes. Any other run of
+    max_shared_words or more is copying: one rewrite, then page pointers instead."""
     if not hits:
         return {"answer": "Not covered in the indexed books.", "citations": [], "guarded": False,
                 "quoted": False}
@@ -162,26 +182,34 @@ def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
     prompt = f"SOURCES:\n{format_sources(hits)}\n\nQUESTION: {question}"
     system = ANSWER_SYSTEM + (" " + QUOTE_RULE.format(n=max_quote_words) if max_quote_words else "")
 
-    def copies(text: str) -> tuple[bool, bool]:
-        rest, quoted = unquoted(text, max_quote_words)
-        # a quote is allowed only with a citation saying where it is from
-        if quoted and not cited_tags(text, by_tag):
-            rest, quoted = text, False
-        return bool(source_text) and longest_shared_run(rest, source_text) >= max_shared_words, quoted
+    def check(text: str) -> tuple[bool, tuple[int, int] | None]:
+        """(copies, the one allowed quote's span)"""
+        spans = shared_spans(text, source_text, max_shared_words) if source_text else []
+        if not spans:
+            return False, None
+        s, e = spans[0]
+        if (len(spans) == 1 and len(tokenize(text[s:e])) <= max_quote_words
+                and cited_tags(text, by_tag)):   # a quote must say where it is from
+            return False, (s, e)
+        return True, None
 
-    text = llm.complete(system, prompt)
-    copied, quoted = copies(text)
+    # joiners would shift the word offsets of the quote
+    complete = lambda rules: llm.complete(rules, prompt).replace("\u200d", "").replace("\u200c", "")
+    text = complete(system)
+    copied, quote = check(text)
     if copied:
-        retry = STRICT_RETRY + (" Only the one quoted statement may keep the book's words."
+        retry = STRICT_RETRY + (" Only one short statement may keep the book's words."
                                 if max_quote_words else "")
-        text = llm.complete(system + " " + retry, prompt)
-        copied, quoted = copies(text)
+        text = complete(system + " " + retry)
+        copied, quote = check(text)
         if copied:
             # still copying: give pointers instead of text
             return {"answer": "Please read the pages cited below.",
                     "citations": labels_all, "guarded": True, "quoted": False}
     labels = [f"[{t}] {citation_label(by_tag[t])}" for t in cited_tags(text, by_tag)]
-    return {"answer": text, "citations": labels, "guarded": False, "quoted": quoted}
+    if quote:
+        text = _as_quote(text, quote)
+    return {"answer": text, "citations": labels, "guarded": False, "quoted": bool(quote)}
 
 
 def generate_section(section: dict, hits: list[dict], llm, max_shared_words: int = 12,

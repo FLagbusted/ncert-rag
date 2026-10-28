@@ -267,7 +267,11 @@ def test_answer_may_quote_one_cited_statement():
 
     quote = f'Snell\'s law: "{law}" [S1]. So light bends by a fixed rule.'
     out = answer("State Snell's law.", [hit], Says(quote), 12, 40)
-    assert not out["guarded"] and out["quoted"]
+    assert not out["guarded"] and out["quoted"] and out["answer"] == quote   # not re-quoted
+    # stated as plain text, the law is found all the same and shown as a quote
+    plain = f"According to Snell's law, {law} [S1]. So light bends by a fixed rule."
+    out = answer("State Snell's law.", [hit], Says(plain), 12, 40)
+    assert out["quoted"] and f"“{law}”" in out["answer"]
     assert answer("State Snell's law.", [hit], Says(quote), 12, 0)["guarded"]   # policy off
     assert answer("x", [hit], Says(f'"{law}" So it bends.'), 12, 40)["guarded"]   # uncited
     assert answer("x", [hit], Says(f'"{law}" [S1]'), 12, 10)["guarded"]          # too long
