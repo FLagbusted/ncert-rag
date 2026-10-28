@@ -14,7 +14,8 @@ import json
 import re
 from pathlib import Path
 
-from .extract import _low_devanagari, fill_printed_pages, fix_symbol_font, guess_printed_page
+from .extract import (_low_devanagari, fill_printed_pages, fix_symbol_font, glyph_index_fonts,
+                      guess_printed_page, unshifted_blocks)
 from .krutidev import krutidev_to_unicode, looks_like_krutidev
 from .paths import SourceDoc
 
@@ -178,6 +179,7 @@ def extract_figures(pdf_path: Path, doc: SourceDoc) -> list[dict]:
     indic = doc.medium in ("hindi", "sanskrit")
     figures = []
     with pymupdf.open(pdf_path) as pdf:
+        shifted = glyph_index_fonts(pdf)
         texts = [fix_symbol_font(p.get_text("text", sort=True)) for p in pdf]
         kruti_doc = indic and any(looks_like_krutidev(t) for t in texts)
         # the same printed page numbers as the chunks, so figures match cited pages
@@ -186,7 +188,7 @@ def extract_figures(pdf_path: Path, doc: SourceDoc) -> list[dict]:
         for page, text in zip(pdf, texts):
             kruti = indic and (looks_like_krutidev(text) or (kruti_doc and _low_devanagari(text)))
             blocks = []
-            for b in page.get_text("blocks"):
+            for b in (unshifted_blocks(page, shifted) if shifted else page.get_text("blocks")):
                 t = fix_symbol_font(b[4])
                 blocks.append((*b[:4], krutidev_to_unicode(t) if kruti else t))
             seen, ink = set(), None
@@ -233,11 +235,26 @@ def load_figures(figures_dir: Path, doc_id: str) -> list[dict]:
 _FIG_REF = re.compile(r"\b(?:Fig(?:ure)?s?\.?|चित्र)\s*(\d{1,2}(?:\.\d{1,2}){1,2})")
 
 
-def figures_for_hits(figures_dir: Path, hits: list[dict], limit: int = 4) -> list[dict]:
+# question words that say "a figure, please" rather than which figure
+_ASK_WORDS = {"draw", "show", "diagram", "labelled", "label", "explain", "describe", "with",
+              "what", "which", "their", "parts", "help", "neat"}
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 3} - _ASK_WORDS
+
+
+def figures_for_hits(figures_dir: Path, hits: list[dict], limit: int = 4,
+                     question: str | None = None) -> list[dict]:
     """Figures a reader of these passages would look at: those the passage text refers to
-    ("see Fig. 5.1"), then any other figure printed on the cited pages."""
+    ("see Fig. 5.1"), then any other figure printed on the cited pages. Given the question,
+    figures whose caption shares its words come first, and a figure elsewhere in a cited
+    chapter is added when its caption shares at least two of them (the dipole figure a page
+    after the dipole passage)."""
     out, seen = [], set()
-    for want_ref in (True, False):
+    asked = _content_words(question or "")
+    overlap = lambda f: len(asked & _content_words(f["caption"]))
+    for pass_ in ("ref", "page", "chapter"):
         for h in hits:
             doc_id = h["chunk_id"].split("#")[0]
             refs = set(_FIG_REF.findall(h.get("text", "")))
@@ -245,9 +262,11 @@ def figures_for_hits(figures_dir: Path, hits: list[dict], limit: int = 4) -> lis
                 key = (doc_id, f["number"])
                 if key in seen:
                     continue
-                if (f["number"].split("(")[0] in refs) if want_ref else (f["page"] in h.get("pages", [])):
+                if (f["number"].split("(")[0] in refs if pass_ == "ref" else
+                        f["page"] in h.get("pages", []) if pass_ == "page" else overlap(f) >= 2):
                     seen.add(key)
                     out.append({**f, "hit": h})
+    out.sort(key=overlap, reverse=True)   # stable: ties keep the order above
     return out[:limit]
 
 

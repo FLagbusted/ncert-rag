@@ -3,3 +3,10 @@
 {"question": "What is PCR and what is it used for?", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 5, "expected_pages": [28, 29, 30]}
 {"question": "What does Mendel's law of segregation say?", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 4, "expected_pages": [8, 9, 10, 27]}
 {"question": "What are biodiversity hotspots?", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 13, "expected_pages": [9, 10]}
+{"question": "What is the Hardy-Weinberg principle?", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 6, "expected_pages": [11, 12]}
+{"question": "How is DNA packaged in a nucleosome?", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 5, "expected_pages": [5, 6]}
+{"question": "What is the lac operon?", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 5, "expected_pages": [22, 23, 24]}
+{"question": "What is innate immunity?", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 7, "expected_pages": [8, 9]}
+{"question": "What are restriction enzymes?", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 9, "expected_pages": [5, 6, 7, 8, 12]}
+{"question": "Draw a diagrammatic sectional view of a seminiferous tubule.", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 2, "expected_pages": [1, 2, 13, 14], "expected_figure": "2.2"}
+{"question": "Draw the schematic structure of a transcription unit.", "class": 12, "subject": "biology", "medium": "english", "book_code": "lebo1", "chapter": 5, "expected_pages": [13, 14], "expected_figure": "5.9"}

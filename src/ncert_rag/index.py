@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,6 +11,8 @@ from pathlib import Path
 import numpy as np
 
 from .embed import tokenize
+
+_DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 
 
 class BM25:
@@ -24,6 +27,10 @@ class BM25:
 
     def scores(self, query: str) -> np.ndarray:
         q = tokenize(query)
+        # Hindi compounds are printed both open and closed ("शीत युद्ध" / "शीतयुद्ध"): add
+        # the closed form of adjacent Devanagari words when the books use it
+        q += [a + b for a, b in zip(q, q[1:])
+              if _DEVANAGARI.match(a) and _DEVANAGARI.match(b) and a + b in self.idf]
         s = np.zeros(len(self.tf), dtype=np.float32)
         for i, tf in enumerate(self.tf):
             norm = self.k1 * (1 - self.b + self.b * self.len[i] / max(self.avg, 1e-9))

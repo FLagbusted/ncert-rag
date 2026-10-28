@@ -190,3 +190,29 @@
 {"question": "अल-बिरूनी ने जाति व्यवस्था के बारे में क्या लिखा?", "class": 12, "subject": "history", "medium": "hindi", "anchors": ["अल-बिरूनी"]}
 {"question": "शीत युद्ध क्या था?", "class": 12, "subject": "political-science", "medium": "hindi", "anchors": ["शीतयुद्ध"]}
 {"question": "विद्यास्थानानि कति सन्ति?", "class": 12, "subject": "sanskrit", "medium": "sanskrit", "anchors": ["विद्यास्थान"]}
+{"question": "Draw the magnetic field lines around a bar magnet.", "class": 10, "subject": "science", "medium": "english", "anchors": ["bar magnet", "field lines"], "figure": "Field lines around a bar magnet"}
+{"question": "How is myopia corrected? Show with a ray diagram.", "class": 10, "subject": "science", "medium": "english", "anchors": ["myopia", "concave lens"], "figure": "correction for myopia"}
+{"question": "Draw the magnetic field lines of a current-carrying solenoid.", "class": 10, "subject": "science", "medium": "english", "anchors": ["solenoid", "field lines"], "figure": "current carrying"}
+{"question": "Draw a labelled diagram of the human eye.", "class": 10, "subject": "science", "medium": "english", "anchors": ["cornea", "iris"], "figure": "The human eye"}
+{"question": "Draw a labelled diagram of the human alimentary canal.", "class": 10, "subject": "science", "medium": "english", "anchors": ["alimentary canal"], "figure": "Human alimentary canal"}
+{"question": "Draw a sectional view of the human heart.", "class": 10, "subject": "science", "medium": "english", "anchors": ["ventricle", "atrium"], "figure": "sectional view of the human heart"}
+{"question": "Draw the open and closed stomatal pore.", "class": 10, "subject": "science", "medium": "english", "anchors": ["stomata", "guard cells"], "figure": "stomatal pore"}
+{"question": "Draw the structure of a neuron.", "class": 9, "subject": "science", "medium": "english", "anchors": ["neuron", "dendrites"], "figure": "Structure of a neuron"}
+{"question": "Draw the structure of a mitochondrion.", "class": 9, "subject": "science", "medium": "english", "anchors": ["mitochondria"], "figure": "Structure of a mitochondrion"}
+{"question": "Draw the longitudinal section of a flower.", "class": 9, "subject": "science", "medium": "english", "anchors": ["ovary", "stigma"], "figure": "Longitudinal section of a flower"}
+{"question": "Draw a labelled diagram of a nephron.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["nephron", "glomerulus"], "figure": "nephron showing blood vessels"}
+{"question": "Draw a diagram of the human urinary system.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["ureters", "urinary bladder", "nephron"], "figure": "Human Urinary system"}
+{"question": "Draw a sectional view of a chloroplast.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["chloroplast", "thylakoid"], "figure": "Sectional view of chloroplast"}
+{"question": "Compare the T.S. of a dicot stem and a monocot stem.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["monocot stem"], "figure": "T.S. of stem"}
+{"question": "What are the different types of roots?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["tap root", "fibrous root"], "figure": "Different types of roots"}
+{"question": "Draw the structure of a neuron and label its parts.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["neuron", "axon"], "figure": "Structure of a neuron"}
+{"question": "Draw a diagrammatic sectional view of a seminiferous tubule.", "class": 12, "subject": "biology", "medium": "english", "anchors": ["seminiferous tubules", "sertoli"], "figure": "seminiferous tubule"}
+{"question": "Draw the schematic structure of a transcription unit.", "class": 12, "subject": "biology", "medium": "english", "anchors": ["transcription unit", "promoter"], "figure": "transcription unit"}
+{"question": "Draw the electric field lines of an electric dipole.", "class": 12, "subject": "physics", "medium": "english", "anchors": ["dipole", "field lines"], "figure": "Electric field of a dipole"}
+{"question": "Explain the working of an AC generator with a diagram.", "class": 12, "subject": "physics", "medium": "english", "anchors": ["AC generator"], "figure": "AC Generator"}
+{"question": "Describe Rutherford's alpha-particle scattering experiment.", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["scattering", "gold foil"], "figure": "Rutherford"}
+{"question": "Draw the Sawhorse projections of ethane.", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["sawhorse"], "figure": "Sawhorse projections of ethane"}
+{"question": "Show intramolecular hydrogen bonding in o-nitrophenol.", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["intramolecular hydrogen bond"], "figure": "o-nitrophenol"}
+{"question": "Explain capillary rise with a diagram.", "class": 11, "subject": "physics", "medium": "english", "anchors": ["capillary rise"], "figure": "Capillary rise"}
+{"question": "What is a conical projection?", "class": 11, "subject": "geography", "medium": "english", "anchors": ["conical projection"], "figure": "A conical projection from a Globe"}
+{"question": "थर्मिट प्रक्रम से रेल पटरियाँ कैसे जोड़ी जाती हैं?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["थर्मिट"], "figure": "थर्मिट"}

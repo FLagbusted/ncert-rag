@@ -102,7 +102,7 @@ def cmd_ask(args):
     for c in out["citations"]:
         print(f"  - {c}")
     cited = [h for h in hits if any(c.endswith(citation_label(h)) for c in out["citations"])]
-    figs = figures_for_hits(tenant.dir("figures"), cited)
+    figs = figures_for_hits(tenant.dir("figures"), cited, question=args.question)
     if figs:
         print("Figures:")
     for f in figs:
@@ -148,6 +148,9 @@ def cmd_eval(args):
     """Gold file lines: {"question": str, "class": 10, "subject": "science",
     "medium": "english", "book_code": "jesc1", "chapter": 6, "expected_pages": [98, 99]}
 
+    A line with "expected_figure": "16.3" also counts whether that figure is among those
+    shown with the retrieved passages (with --answers: with the cited ones, as `ask` does).
+
     With --answers, also generates each answer and counts how many cite a gold page, say
     "not covered", or fall back to page pointers (copy guard); every answer is written to
     outputs/ for reading."""
@@ -155,8 +158,11 @@ def cmd_eval(args):
     idx, emb = Index.load(tenant.dir("index")), get_embedder(settings)
     llm = get_llm(settings) if args.answers else None
     guard = settings.get("copy_guard", {}).get("max_shared_words", 12)
-    total = hits = 0
+    total = hits = fig_total = fig_hits = 0
     outcomes, records = Counter(), []
+    shows = lambda hs, g: any(f["number"] == g["expected_figure"]
+                              for f in figures_for_hits(tenant.dir("figures"), hs,
+                                                         question=g["question"]))
     for path in args.gold:
         gold = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
         hit = 0
@@ -167,6 +173,12 @@ def cmd_eval(args):
             hit += ok
             if not ok:
                 print(f"  miss: {g['question'][:70]}")
+            if "expected_figure" in g and not llm:
+                fig_total += 1
+                fig_ok = shows(res, g)
+                fig_hits += fig_ok
+                if not fig_ok:
+                    print(f"  figure miss: Fig. {g['expected_figure']} for {g['question'][:50]}")
             if llm:
                 out = answer(g["question"], res, llm, guard)
                 cited = [r for r in res if any(c.endswith(citation_label(r)) for c in out["citations"])]
@@ -174,12 +186,18 @@ def cmd_eval(args):
                            "not_covered" if not out["citations"] else
                            "cites_gold" if any(_gold_hit(r, g) for r in cited) else "cites_other")
                 outcomes[outcome] += 1
+                fig = None
+                if "expected_figure" in g:
+                    fig = shows(cited, g)
+                    fig_total, fig_hits = fig_total + 1, fig_hits + fig
                 records.append({**g, "outcome": outcome, "answer": out["answer"],
-                                "citations": out["citations"]})
+                                "citations": out["citations"], "figure_shown": fig})
                 print(f"  {outcome:12s} {g['question'][:60]}", flush=True)
         print(f"{Path(path).name}: hit@{args.k} {hit}/{len(gold)}")
         total, hits = total + len(gold), hits + hit
     print(f"overall hit@{args.k}: {hits}/{total} = {hits / max(1, total):.2%}")
+    if fig_total:
+        print(f"expected figure shown: {fig_hits}/{fig_total} = {fig_hits / fig_total:.2%}")
     if llm:
         out_dir = tenant.dir("outputs")
         out_dir.mkdir(parents=True, exist_ok=True)

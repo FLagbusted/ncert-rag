@@ -45,6 +45,103 @@ def collapse_overprint(text: str) -> str:
     return _OVERPRINT_WORD.sub(lambda m: m[1] or m[2], text)
 
 
+# Overprinted Devanagari also comes back as one vowel sign read twice ("मेें", "काा",
+# "हैैं", "ऊर््जा"); a vowel sign, anusvara, candrabindu, nukta or virama never repeats in
+# real text. Doubled consonants ("ययह") are left: "जानने" and "ततो" are words too.
+_DOUBLED_SIGN = re.compile(r"([ँं़ा-्ॢॣ])\1+")
+
+
+def collapse_doubled_signs(text: str) -> str:
+    return _DOUBLED_SIGN.sub(r"\1", text)
+
+
+# Some Devanagari fonts map a conjunct's glyph to its first half only: "द्ारा" for द्वारा,
+# "क्ेत्र" for क्षेत्र. A virama straight before a vowel sign marks the gap (never valid);
+# the missing consonant is the one that makes the word the books print most often.
+_GAP = re.compile(r"्(?=[ा-ौ])")
+_DEV_WORD = re.compile(r"[ऀ-ॿ]+")
+_CONSONANTS = [chr(c) for c in range(0x915, 0x93a)]
+
+
+def conjunct_repairs(texts) -> dict[str, str]:
+    """Broken word -> repaired word, learned from the corpus itself. Words with more than
+    two gaps, or with no filled form in the corpus, are left as they are."""
+    from collections import Counter
+    from itertools import product
+
+    vocab = Counter(w for t in texts for w in _DEV_WORD.findall(t))
+    repairs = {}
+    for w in vocab:
+        gaps = [m.start() + 1 for m in _GAP.finditer(w)]
+        if not gaps or len(gaps) > 2:
+            continue
+        best = (0, w)
+        for fill in product(_CONSONANTS, repeat=len(gaps)):
+            cand = w
+            for i, c in sorted(zip(gaps, fill), reverse=True):
+                cand = cand[:i] + c + cand[i:]
+            best = max(best, (vocab[cand], cand))
+        if best[0]:
+            repairs[w] = best[1]
+    return repairs
+
+
+def repair_conjuncts(text: str, repairs: dict[str, str]) -> str:
+    return _DEV_WORD.sub(lambda m: repairs.get(m[0], m[0]), text)
+
+
+# Other Devanagari fonts map a conjunct's ligature to a Latin-1 code: "Ïोत" for स्रोत,
+# "चêðान" for चट्टान. The same code is a different conjunct in another font (ß is ह्र in
+# one book, त् in the next), so a book's own words decide, and the whole corpus decides
+# for books with too few of them.
+_GLYPH = re.compile(r"[À-ÿ]+")
+_GLYPH_WORD = re.compile(r"[ऀ-ॿÀ-ÿ]+")
+_CLUSTERS = _CONSONANTS + [a + "्" + b for a in _CONSONANTS for b in _CONSONANTS]
+_CLUSTERS += [c + "्" for c in _CLUSTERS]
+
+
+def glyph_maps(books: dict[str, list[str]]) -> dict[str, dict[str, str]]:
+    """Book -> {Latin-1 glyph run -> Devanagari cluster}. A cluster wins when it turns at
+    least three of the broken words into words the corpus prints whole, twice as many as
+    any other cluster does."""
+    from collections import Counter, defaultdict
+
+    vocab = Counter(w for texts in books.values() for t in texts for w in _GLYPH_WORD.findall(t))
+    broken = {book: defaultdict(set) for book in books}
+    for book, texts in books.items():
+        for t in texts:
+            for w in _GLYPH_WORD.findall(t):
+                if _GLYPH.search(w) and _DEV_WORD.search(w):
+                    for g in _GLYPH.findall(w):
+                        broken[book][g].add(w)
+
+    def decide(words, glyph):
+        votes = Counter(r for w in words for r in _CLUSTERS
+                        if vocab.get(w.replace(glyph, r), 0) >= 2
+                        and not _GLYPH.search(w.replace(glyph, r)))
+        (best, a), (_, b) = (votes.most_common(2) + [(None, 0), (None, 0)])[:2]
+        return best if a >= 3 and a >= 2 * b else None
+
+    pooled = defaultdict(set)
+    for gl in broken.values():
+        for g, words in gl.items():
+            pooled[g] |= words
+    corpus = {g: decide(words, g) for g, words in pooled.items()}
+    maps = {}
+    for book, gl in broken.items():
+        m = {g: decide(words, g) or corpus[g] for g, words in gl.items()}
+        maps[book] = {g: r for g, r in m.items() if r}
+    return maps
+
+
+def repair_glyphs(text: str, glyphs: dict[str, str]) -> str:
+    if not glyphs:
+        return text
+    fixed = _GLYPH_WORD.sub(lambda m: _GLYPH.sub(lambda g: glyphs.get(g[0], g[0]), m[0])
+                            if _DEV_WORD.search(m[0]) else m[0], text)
+    return collapse_doubled_signs(fixed)
+
+
 def fix_symbol_font(text: str) -> str:
     """Map U+F0xx / U+F8xx private-use glyphs back to text. A page that is mostly U+F0xx is
     a whole text font shifted into the private-use area (plain ASCII); a few scattered ones
@@ -112,29 +209,85 @@ _KNOWN_FONT = re.compile(r"times|bookman|arial|helvetica|symbol|wingding|minion|
 _SLOT = "\ue000"   # placeholder: _SLOT + chr(0xE100 + n) stands for the n-th kept span
 
 
-def _legacy_fonts(pdf) -> set[str]:
-    """Fonts of a chapter holding Kruti Dev-encoded text: the named legacy families, plus
-    fonts with meaningless subset names (TT6FAT00) whose text does not read as English."""
-    legacy, unknown = set(), {}
+def _english_share(text: str) -> float | None:
+    """Share of the words that read as English; None when there are none to judge. URLs
+    are not counted; English words carry a vowel and no capitals inside the word, while
+    Kruti Dev is full of them (laxBu = संगठन, Hkkjr = भारत)."""
+    words = [w for w in text.split() if len(w) >= 3 and re.search(r"[A-Za-z]", w)
+             and not re.search(r"://|www\.|\.com|\.org|\.in\b", w)]
+    english = sum(bool(re.fullmatch(r"[A-Z]?[a-z]+[.,;:!?)]?|[A-Z]+[.,;:!?)]?", w)
+                       and re.search("[aeiouyAEIOUY]", w)) for w in words)
+    return english / len(words) if words else None
+
+
+def _font_texts(pdf) -> dict[str, str]:
+    texts = {}
     for page in pdf:
         for block in page.get_text("dict")["blocks"]:
             for line in block.get("lines", []):
                 for span in line["spans"]:
-                    font = span["font"]
-                    if _LEGACY_FONT.search(font):
-                        legacy.add(font)
-                    elif not _KNOWN_FONT.search(font):
-                        unknown[font] = unknown.get(font, "") + " " + span["text"]
-    for font, text in unknown.items():
-        # URLs are neither; English words carry a vowel and no capitals inside the word,
-        # while Kruti Dev is full of them (laxBu = संगठन, Hkkjr = भारत)
-        words = [w for w in text.split() if len(w) >= 3 and re.search(r"[A-Za-z]", w)
-                 and not re.search(r"://|www\.|\.com|\.org|\.in\b", w)]
-        english = sum(bool(re.fullmatch(r"[A-Z]?[a-z]+[.,;:!?)]?|[A-Z]+[.,;:!?)]?", w)
-                           and re.search("[aeiouyAEIOUY]", w)) for w in words)
-        if words and english < 0.5 * len(words):
+                    texts[span["font"]] = texts.get(span["font"], "") + " " + span["text"]
+    return texts
+
+
+def _legacy_fonts(pdf, font_texts: dict[str, str] | None = None) -> set[str]:
+    """Fonts of a chapter holding Kruti Dev-encoded text: the named legacy families, plus
+    fonts with meaningless subset names (TT6FAT00) whose text does not read as English."""
+    legacy = set()
+    for font, text in (font_texts or _font_texts(pdf)).items():
+        if _LEGACY_FONT.search(font):
             legacy.add(font)
+        elif not _KNOWN_FONT.search(font):
+            share = _english_share(text)
+            if share is not None and share < 0.5:
+                legacy.add(font)
     return legacy
+
+
+# A font whose codes are its glyph numbers in the standard TrueType order (glyph 3 is the
+# space) reads "In the previous unit" as "IQ WKH SUHYLRXV XQLW": every character 29 low.
+_GLYPH_SHIFT = 29
+
+
+def unshift(text: str) -> str:
+    return "".join(chr(ord(c) + _GLYPH_SHIFT) if 0x03 <= ord(c) <= 0x5d and c != " " else c
+                   for c in text)
+
+
+def glyph_index_fonts(pdf, font_texts: dict[str, str] | None = None) -> set[str]:
+    """Fonts whose text reads as English far better shifted back. The same font can hold
+    both encodings (kech2 ch08: 44% English as is, 90% shifted), so spans decide below."""
+    out = set()
+    for font, text in (font_texts or _font_texts(pdf)).items():
+        raw, shifted = _english_share(text), _english_share(unshift(text))
+        if shifted is not None and shifted >= 0.6 and shifted > (raw or 0) + 0.25:
+            out.add(font)
+    return out
+
+
+def _unshift_span(text: str) -> str:
+    """Shift back the spans that read better so. A span can mix both encodings ("tKHQ
+    GUDZ" = then draw; unshift leaves b-z alone). Control characters are shifted digits
+    and punctuation ("\x15\x18\x1b" = 258) and never plain text. Shifted capitals read as
+    English too ("XQVKDUHG" = unshared), so a tie goes to the shifted reading when no b-z
+    shows the span is plain."""
+    if re.search(r"[\x03-\x08\x0b\x0c\x0e-\x1f]", text):
+        return unshift(text)
+    raw, shifted = _english_share(text) or 0, _english_share(unshift(text)) or 0
+    if shifted > raw or (shifted and shifted == raw and not re.search(r"[b-z]", text)):
+        return unshift(text)
+    return text
+
+
+def unshifted_blocks(page, fonts: set[str]) -> list[tuple]:
+    """page.get_text("blocks") with the shifted spans of glyph-index fonts shifted back."""
+    out = []
+    for block in page.get_text("dict", sort=True)["blocks"]:
+        lines = ["".join(_unshift_span(s["text"]) if s["font"] in fonts else s["text"]
+                         for s in line["spans"]) for line in block.get("lines", [])]
+        if lines:
+            out.append((*block["bbox"], "\n".join(lines) + "\n"))
+    return out
 
 
 def _legacy_page(page, legacy_fonts: set[str]) -> str | None:
@@ -184,8 +337,11 @@ def extract_pdf(pdf_path: Path, doc: SourceDoc) -> list[dict]:
 
     indic = doc.medium in ("hindi", "sanskrit")
     with pymupdf.open(pdf_path) as pdf:
-        raw = [page.get_text("text", sort=True) for page in pdf]
-        fonts = _legacy_fonts(pdf) if indic else set()
+        font_texts = _font_texts(pdf)
+        shifted = glyph_index_fonts(pdf, font_texts)
+        raw = [("".join(b[4] for b in unshifted_blocks(page, shifted)) if shifted
+                else page.get_text("text", sort=True)) for page in pdf]
+        fonts = _legacy_fonts(pdf, font_texts) - shifted if indic else set()
         legacy = [_legacy_page(page, fonts) if fonts else None for page in pdf]
     # Fallback for legacy text in fonts without a telling name (subset names like TT771T00):
     # looks_like_krutidev needs common Hindi words, which short poems and Sanskrit pages
@@ -195,12 +351,14 @@ def extract_pdf(pdf_path: Path, doc: SourceDoc) -> list[dict]:
     kruti_doc = indic and not any(legacy) and any(looks_like_krutidev(t) for t in unnamed)
     records = []
     for i, (text, converted) in enumerate(zip(raw, legacy), start=1):
-        font = "unicode"
+        font = "glyph-index" if shifted else "unicode"
         if converted is not None:
             text, font = converted, "krutidev"
         elif indic and (looks_like_krutidev(text) or (kruti_doc and _low_devanagari(text))):
             text, font = krutidev_to_unicode(text), "krutidev"
         text = unicodedata.normalize("NFC", collapse_overprint(fix_symbol_font(text)))
+        if indic:
+            text = collapse_doubled_signs(text)
         text = text.replace("\u200d", "").replace("\u200c", "")   # joiners split words
         records.append(
             {

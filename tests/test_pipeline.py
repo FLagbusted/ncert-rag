@@ -6,7 +6,9 @@ import pytest
 
 from ncert_rag.config import Tenant
 from ncert_rag.embed import HashingEmbedder
-from ncert_rag.extract import collapse_overprint, fix_symbol_font, looks_garbled
+from ncert_rag.extract import (_unshift_span, collapse_doubled_signs, collapse_overprint,
+                               conjunct_repairs, fix_symbol_font, glyph_maps, looks_garbled,
+                               repair_conjuncts, repair_glyphs)
 from ncert_rag.figures import extract_figures, figures_for_hits, render_figure
 from ncert_rag.generate import (generate_section, longest_shared_run, normalize_math,
                                  render_paper)
@@ -101,6 +103,35 @@ def test_fake_bold_collapsed():
     assert collapse_overprint(keep) == keep
 
 
+def test_doubled_devanagari_signs_collapsed():
+    assert collapse_doubled_signs("मेें काा हैैं ऊर््जा पढ़़ना") == "में का हैं ऊर्जा पढ़ना"
+    # doubled consonants are real words as often as not
+    assert collapse_doubled_signs("जानने ततो कक्षा") == "जानने ततो कक्षा"
+
+
+def test_glyph_index_text_shifted_back():
+    assert _unshift_span("iQ WKH SUHYLRXV XQLW") == "in the previous unit"
+    assert _unshift_span("tKHQ GUDZ WKH DUURZV") == "then draw the arrows"
+    assert _unshift_span("\x15\x18\x1b") == "258"
+    for plain in ("First, write the structure", "THE CELL", "catenation"):
+        assert _unshift_span(plain) == plain
+
+
+def test_dropped_conjunct_halves_filled_from_corpus():
+    corpus = ["क्षेत्र द्वारा क्षेत्रों", "क्षेत्र का विद्युत", "द्ारा क्ेत्र क्ेत्ों विद्ुत ब्ाँ"]
+    repairs = conjunct_repairs(corpus)
+    assert repair_conjuncts(corpus[2], repairs) == "द्वारा क्षेत्र क्षेत्रों विद्युत ब्ाँ"
+
+
+def test_ligature_codes_mapped_per_book():
+    whole = "स्रोत स्रोत स्रोतों स्रोतों मिस्र मिस्र स्राव स्राव ह्रास ह्रास ह्रस्व ह्रस्व"
+    books = {"a": [whole, "Ïोत Ïोतों मिÏ Ïाव"], "b": ["ßास ßस्व ßास"], "c": ["Ïोत"]}
+    maps = glyph_maps(books)
+    assert maps["a"] == {"Ï": "स्र"} and maps["b"] == {}   # two words cannot decide
+    assert repair_glyphs("नदी का Ïोत", maps["c"] or maps["a"]) == "नदी का स्रोत"
+    assert repair_glyphs("Ïoto naïve", maps["a"]) == "Ïoto naïve"   # Latin words untouched
+
+
 def test_inverse_trig_query_uses_book_notation():
     assert normalize_math("derivative of sin inverse x") == "derivative of sin–1 x"
     assert normalize_math("tan^-1 x and arccos x") == "tan–1 x and cos–1 x"
@@ -136,6 +167,28 @@ def test_figure_box_covers_drawing_not_text(tmp_path):
     write_figures(figs, figures_path(fig_dir, figs[0]["doc_id"]))
     hit = {"chunk_id": figs[0]["doc_id"] + "#0001", "pages": [41], "text": "as seen in Fig. 6.3"}
     assert [f["number"] for f in figures_for_hits(fig_dir, [hit])] == ["6.3"]
+
+
+def test_figures_ranked_by_question(tmp_path):
+    from ncert_rag.figures import figures_path, write_figures
+    doc = "ncert/class12/english/physics/x_2026-27/ch01"
+    fig = lambda n, page, cap: {"doc_id": doc, "number": n, "page": page, "caption": cap}
+    write_figures([fig("1.1", 5, "Charges on a rod"), fig("1.2", 5, "Gold leaf electroscope"),
+                   fig("1.9", 9, "Electric field of a dipole"), fig("1.8", 8, "Field of a sheet")],
+                  figures_path(tmp_path, doc))
+    hit = {"chunk_id": doc + "#0003", "pages": [5], "text": "A dipole is a pair of charges."}
+    got = figures_for_hits(tmp_path, [hit], question="Draw the electric field of a dipole.")
+    # the dipole figure is pages away but its caption answers the question; "Field of a
+    # sheet" shares one word only and stays out
+    assert [f["number"] for f in got] == ["1.9", "1.1", "1.2"]
+
+
+def test_bm25_matches_closed_hindi_compound():
+    from ncert_rag.index import BM25
+    from ncert_rag.embed import tokenize
+    bm = BM25([tokenize("शीतयुद्ध का दौर"), tokenize("युद्ध के बाद शांति")])
+    s = bm.scores("शीत युद्ध क्या था")
+    assert s[0] > s[1]
 
 
 def test_ingest_search_and_paper(tenant):
