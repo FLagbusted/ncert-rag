@@ -125,6 +125,7 @@ the PDF's reprint year, falling back to `--edition` (default `2026-27`).
 | `llm.num_ctx` | 16384 | must fit all retrieved chunks; Ollama truncates silently |
 | `index.store_chunk_text` | `true` | `false` keeps only vectors + page pointers; answers cite pages without quoting |
 | `copy_guard.max_shared_words` | 12 | generated text sharing this many consecutive words with the source is regenerated, then falls back to page citations |
+| `copy_guard.max_quote_words` | 40 | an answer may quote one definition, law or theorem statement up to this long, in quotes and cited; the rest still passes the guard. Question papers never quote. 0 turns quoting off |
 
 Small local models cite unreliably with long IDs, so retrieved chunks are tagged `S1..Sn`
 in the prompt and mapped back to pages afterwards. Hindi questions over English-medium

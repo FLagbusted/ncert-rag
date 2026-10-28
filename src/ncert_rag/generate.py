@@ -13,6 +13,14 @@ ANSWER_SYSTEM = (
     "exactly: Not covered in the indexed books. Answer in the language of the question."
 )
 
+# Definitions, laws and theorem statements are worded exactly in the book and a paraphrase
+# can make them wrong, so an answer may carry one short quoted statement; the rest of it
+# still passes the copy guard.
+QUOTE_RULE = ("If the question asks to state or define something (a definition, law, theorem "
+              "or principle), you may give the book's exact statement once, in double quotes, "
+              "at most {n} words, with its source tag; explain everything else in your own "
+              "words.")
+
 PAPER_SYSTEM = (
     "You write ORIGINAL exam questions for CBSE schools from the numbered sources. "
     "Never copy sentences from the sources; test understanding and application. "
@@ -130,22 +138,50 @@ STRICT_RETRY = ("Your previous draft copied a long passage from the sources. Rew
                 "answer fully in your own words, shorter, keeping the source ids.")
 
 
-def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12) -> dict:
+_QUOTE = re.compile(r'"([^"]+)"|“([^”]+)”')
+
+
+def unquoted(text: str, max_quote_words: int) -> tuple[str, bool]:
+    """The answer with its one allowed quote cut out (a marker keeps a copied run from
+    joining across it), and whether there was one. Only the first quoted span counts, and
+    only if it is short enough; anything else stays in for the copy guard."""
+    m = _QUOTE.search(text) if max_quote_words else None
+    if not m or len(tokenize(m[1] or m[2])) > max_quote_words:
+        return text, False
+    return text[:m.start()] + " ⟨quote⟩ " + text[m.end():], True
+
+
+def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
+           max_quote_words: int = 0) -> dict:
     if not hits:
-        return {"answer": "Not covered in the indexed books.", "citations": [], "guarded": False}
+        return {"answer": "Not covered in the indexed books.", "citations": [], "guarded": False,
+                "quoted": False}
     by_tag = source_tags(hits)
     labels_all = [citation_label(h) for h in hits[:3]]
     source_text = " ".join(h.get("text", "") for h in hits)
     prompt = f"SOURCES:\n{format_sources(hits)}\n\nQUESTION: {question}"
-    text = llm.complete(ANSWER_SYSTEM, prompt)
-    if source_text and longest_shared_run(text, source_text) >= max_shared_words:
-        text = llm.complete(ANSWER_SYSTEM + " " + STRICT_RETRY, prompt)
-        if longest_shared_run(text, source_text) >= max_shared_words:
+    system = ANSWER_SYSTEM + (" " + QUOTE_RULE.format(n=max_quote_words) if max_quote_words else "")
+
+    def copies(text: str) -> tuple[bool, bool]:
+        rest, quoted = unquoted(text, max_quote_words)
+        # a quote is allowed only with a citation saying where it is from
+        if quoted and not cited_tags(text, by_tag):
+            rest, quoted = text, False
+        return bool(source_text) and longest_shared_run(rest, source_text) >= max_shared_words, quoted
+
+    text = llm.complete(system, prompt)
+    copied, quoted = copies(text)
+    if copied:
+        retry = STRICT_RETRY + (" Only the one quoted statement may keep the book's words."
+                                if max_quote_words else "")
+        text = llm.complete(system + " " + retry, prompt)
+        copied, quoted = copies(text)
+        if copied:
             # still copying: give pointers instead of text
             return {"answer": "Please read the pages cited below.",
-                    "citations": labels_all, "guarded": True}
+                    "citations": labels_all, "guarded": True, "quoted": False}
     labels = [f"[{t}] {citation_label(by_tag[t])}" for t in cited_tags(text, by_tag)]
-    return {"answer": text, "citations": labels, "guarded": False}
+    return {"answer": text, "citations": labels, "guarded": False, "quoted": quoted}
 
 
 def generate_section(section: dict, hits: list[dict], llm, max_shared_words: int = 12,

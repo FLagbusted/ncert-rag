@@ -31,3 +31,6 @@ llm:
 copy_guard:
   # reject generated text that shares this many consecutive words with the source
   max_shared_words: 12
+  # answers may quote one definition/law/theorem statement up to this many words, in
+  # quotes and cited (fair dealing for study and instruction); 0 = never quote
+  max_quote_words: 40

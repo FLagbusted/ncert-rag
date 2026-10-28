@@ -249,6 +249,32 @@ def test_answer_copy_guard():
     assert "lumorin" not in out["answer"]
 
 
+def test_answer_may_quote_one_cited_statement():
+    from ncert_rag.generate import answer
+    law = ("the ratio of the sine of the angle of incidence to the sine of the angle of "
+           "refraction is a constant for the light of a given colour")
+    hit = {"chunk_id": "ncert/x#0000", "publisher": "ncert", "class": 10, "subject": "science",
+           "medium": "english", "edition": "2026-27", "chapter": 9, "pages": [148],
+           "text": "Snell's law states that " + law + " and the pair of media. Light bends "
+                   "towards the normal when it slows down in the second medium entering it"}
+
+    class Says:
+        def __init__(self, reply):
+            self.reply = reply
+
+        def complete(self, system, user):
+            return self.reply
+
+    quote = f'Snell\'s law: "{law}" [S1]. So light bends by a fixed rule.'
+    out = answer("State Snell's law.", [hit], Says(quote), 12, 40)
+    assert not out["guarded"] and out["quoted"]
+    assert answer("State Snell's law.", [hit], Says(quote), 12, 0)["guarded"]   # policy off
+    assert answer("x", [hit], Says(f'"{law}" So it bends.'), 12, 40)["guarded"]   # uncited
+    assert answer("x", [hit], Says(f'"{law}" [S1]'), 12, 10)["guarded"]          # too long
+    copied = quote + " Light bends towards the normal when it slows down in the second medium"
+    assert answer("x", [hit], Says(copied), 12, 40)["guarded"]                  # copy outside
+
+
 def test_text_free_index(tmp_path):
     chunks = [{"chunk_id": "a#0000", "class": 10, "subject": "s", "medium": "english",
                "chapter": 1, "pages": [5], "text": "alpha beta gamma"}]

@@ -96,8 +96,9 @@ def cmd_ask(args):
     query = (search_query(args.question, llm) if args.medium != "hindi"
              else normalize_math(args.question))
     hits = idx.search(query, emb, r.get("top_k", 6), r.get("rrf_k", 60), _filters(args))
-    out = answer(args.question, hits, llm,
-                 settings.get("copy_guard", {}).get("max_shared_words", 12))
+    guard = settings.get("copy_guard", {})
+    out = answer(args.question, hits, llm, guard.get("max_shared_words", 12),
+                 guard.get("max_quote_words", 0))
     print(out["answer"])
     for c in out["citations"]:
         print(f"  - {c}")
@@ -123,7 +124,7 @@ def cmd_paper(args):
     idx, emb, llm = Index.load(tenant.dir("index")), get_embedder(settings), get_llm(settings)
     filters = {"class": bp["class"], "subject": bp["subject"], "medium": bp["medium"],
                "chapter": args.chapters}
-    guard = settings.get("copy_guard", {}).get("max_shared_words", 12)
+    guard = settings.get("copy_guard", {}).get("max_shared_words", 12)   # papers never quote
     sections = {}
     for sec in bp["sections"]:
         hits = idx.search(f"{sec['title']} {bp['subject']} key concepts", emb,
@@ -157,9 +158,10 @@ def cmd_eval(args):
     settings, tenant, _ = _ctx(args)
     idx, emb = Index.load(tenant.dir("index")), get_embedder(settings)
     llm = get_llm(settings) if args.answers else None
-    guard = settings.get("copy_guard", {}).get("max_shared_words", 12)
+    guard = settings.get("copy_guard", {})
+    max_shared, max_quote = guard.get("max_shared_words", 12), guard.get("max_quote_words", 0)
     total = hits = fig_total = fig_hits = 0
-    outcomes, records = Counter(), []
+    outcomes, records, quoted = Counter(), [], 0
     shows = lambda hs, g: any(f["number"] == g["expected_figure"]
                               for f in figures_for_hits(tenant.dir("figures"), hs,
                                                          question=g["question"]))
@@ -180,17 +182,19 @@ def cmd_eval(args):
                 if not fig_ok:
                     print(f"  figure miss: Fig. {g['expected_figure']} for {g['question'][:50]}")
             if llm:
-                out = answer(g["question"], res, llm, guard)
+                out = answer(g["question"], res, llm, max_shared, max_quote)
                 cited = [r for r in res if any(c.endswith(citation_label(r)) for c in out["citations"])]
                 outcome = ("guarded" if out["guarded"] else
                            "not_covered" if not out["citations"] else
                            "cites_gold" if any(_gold_hit(r, g) for r in cited) else "cites_other")
                 outcomes[outcome] += 1
+                quoted += out["quoted"]
                 fig = None
                 if "expected_figure" in g:
                     fig = shows(cited, g)
                     fig_total, fig_hits = fig_total + 1, fig_hits + fig
-                records.append({**g, "outcome": outcome, "answer": out["answer"],
+                records.append({**g, "outcome": outcome, "quoted": out["quoted"],
+                                "answer": out["answer"],
                                 "citations": out["citations"], "figure_shown": fig})
                 print(f"  {outcome:12s} {g['question'][:60]}", flush=True)
         print(f"{Path(path).name}: hit@{args.k} {hit}/{len(gold)}")
@@ -205,7 +209,8 @@ def cmd_eval(args):
         out_file.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records),
                             encoding="utf-8")
         print("answers: " + ", ".join(f"{k} {v}" for k, v in outcomes.most_common())
-              + f" (of {sum(outcomes.values())}); written to {out_file}")
+              + f" (of {sum(outcomes.values())}; {quoted} quote the book); "
+              f"written to {out_file}")
 
 
 def main(argv=None):
