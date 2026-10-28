@@ -105,10 +105,39 @@ def guess_printed_page(text: str) -> int | None:
 # numbers and maths in those books use ordinary fonts (Bookman, Times, Symbol) and must not
 # be converted.
 _LEGACY_FONT = re.compile(r"walkman|kruti|chanakya|devlys", re.I)
+# Latin, symbol and Unicode-Devanagari families seen in NCERT books: never converted
+_KNOWN_FONT = re.compile(r"times|bookman|arial|helvetica|symbol|wingding|minion|calibri|cambria|"
+                         r"courier|georgia|verdana|palatino|garamond|futura|myriad|century|"
+                         r"kokila|laila|noto|mangal|utsaah|aparajita|nirmala", re.I)
 _SLOT = "\ue000"   # placeholder: _SLOT + chr(0xE100 + n) stands for the n-th kept span
 
 
-def _legacy_page(page) -> str | None:
+def _legacy_fonts(pdf) -> set[str]:
+    """Fonts of a chapter holding Kruti Dev-encoded text: the named legacy families, plus
+    fonts with meaningless subset names (TT6FAT00) whose text does not read as English."""
+    legacy, unknown = set(), {}
+    for page in pdf:
+        for block in page.get_text("dict")["blocks"]:
+            for line in block.get("lines", []):
+                for span in line["spans"]:
+                    font = span["font"]
+                    if _LEGACY_FONT.search(font):
+                        legacy.add(font)
+                    elif not _KNOWN_FONT.search(font):
+                        unknown[font] = unknown.get(font, "") + " " + span["text"]
+    for font, text in unknown.items():
+        # URLs are neither; English words carry a vowel and no capitals inside the word,
+        # while Kruti Dev is full of them (laxBu = संगठन, Hkkjr = भारत)
+        words = [w for w in text.split() if len(w) >= 3 and re.search(r"[A-Za-z]", w)
+                 and not re.search(r"://|www\.|\.com|\.org|\.in\b", w)]
+        english = sum(bool(re.fullmatch(r"[A-Z]?[a-z]+[.,;:!?)]?|[A-Z]+[.,;:!?)]?", w)
+                           and re.search("[aeiouyAEIOUY]", w)) for w in words)
+        if words and english < 0.5 * len(words):
+            legacy.add(font)
+    return legacy
+
+
+def _legacy_page(page, legacy_fonts: set[str]) -> str | None:
     """Text of a page set in a legacy Devanagari font, converted to Unicode, with text in
     other fonts kept as it is. None when the page uses no legacy font."""
     kept, lines, legacy = [], [], False
@@ -116,7 +145,7 @@ def _legacy_page(page) -> str | None:
         for line in block.get("lines", []):
             parts = []
             for span in line["spans"]:
-                if _LEGACY_FONT.search(span["font"]):
+                if span["font"] in legacy_fonts:
                     legacy = True
                     parts.append(span["text"])
                 elif span["text"].strip() and len(kept) < 3800:
@@ -156,7 +185,8 @@ def extract_pdf(pdf_path: Path, doc: SourceDoc) -> list[dict]:
     indic = doc.medium in ("hindi", "sanskrit")
     with pymupdf.open(pdf_path) as pdf:
         raw = [page.get_text("text", sort=True) for page in pdf]
-        legacy = [_legacy_page(page) if indic else None for page in pdf]
+        fonts = _legacy_fonts(pdf) if indic else set()
+        legacy = [_legacy_page(page, fonts) if fonts else None for page in pdf]
     # Fallback for legacy text in fonts without a telling name (subset names like TT771T00):
     # looks_like_krutidev needs common Hindi words, which short poems and Sanskrit pages
     # lack, so once any such page of the chapter is Kruti Dev, so is every page without

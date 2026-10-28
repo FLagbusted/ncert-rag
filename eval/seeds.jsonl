@@ -66,3 +66,127 @@
 {"question": "कूलॉम का नियम क्या है?", "class": 12, "subject": "physics", "medium": "hindi", "anchors": ["कूलॉम"]}
 {"question": "वृक्काणु की संरचना बताइए।", "class": 11, "subject": "biology", "medium": "hindi", "anchors": ["वृक्काणु"]}
 {"question": "वेदाः कति सन्ति?", "class": 12, "subject": "sanskrit", "medium": "sanskrit", "anchors": ["वेदाः"]}
+{"question": "What is the difference between a prokaryotic and a eukaryotic cell?", "class": 9, "subject": "science", "medium": "english", "anchors": ["prokaryotic"]}
+{"question": "How does a magnifying glass help us see small objects?", "class": 9, "subject": "science", "medium": "english", "anchors": ["magnifying glass"]}
+{"question": "What is a Gram Sabha?", "class": 9, "subject": "social-science", "medium": "english", "anchors": ["Gram Sabha"]}
+{"question": "What are rational numbers?", "class": 9, "subject": "maths", "medium": "english", "anchors": ["rational numbers"]}
+{"question": "What is the Pythagoras theorem?", "class": 9, "subject": "maths", "medium": "english", "anchors": ["Pythagoras"]}
+{"question": "What happens during the process of electrolytic refining of copper?", "class": 10, "subject": "science", "medium": "english", "anchors": ["electrolytic refining"]}
+{"question": "What is the difference between a myopic and a hypermetropic eye?", "class": 10, "subject": "science", "medium": "english", "anchors": ["myopia"]}
+{"question": "How does a reflex arc work?", "class": 10, "subject": "science", "medium": "english", "anchors": ["reflex arc"]}
+{"question": "Why is soap able to remove dirt?", "class": 10, "subject": "science", "medium": "english", "anchors": ["micelle"]}
+{"question": "What is the right-hand thumb rule?", "class": 10, "subject": "science", "medium": "english", "anchors": ["right-hand thumb rule"]}
+{"question": "What does Fleming's left-hand rule tell us?", "class": 10, "subject": "science", "medium": "english", "anchors": ["left-hand rule"]}
+{"question": "How is the mean of grouped data found using the assumed mean method?", "class": 10, "subject": "maths", "medium": "english", "anchors": ["assumed mean"]}
+{"question": "What is the probability of an impossible event?", "class": 10, "subject": "maths", "medium": "english", "anchors": ["impossible event"]}
+{"question": "How is the angle of elevation defined?", "class": 10, "subject": "maths", "medium": "english", "anchors": ["angle of elevation"]}
+{"question": "What is the surface area of a combination of solids?", "class": 10, "subject": "maths", "medium": "english", "anchors": ["combination of solids"]}
+{"question": "What is a tangent to a circle?", "class": 10, "subject": "maths", "medium": "english", "anchors": ["tangent to a circle"]}
+{"question": "What are the main types of soil found in India?", "class": 10, "subject": "social-science", "medium": "english", "anchors": ["alluvial soil"]}
+{"question": "What is rainwater harvesting?", "class": 10, "subject": "social-science", "medium": "english", "anchors": ["rainwater harvesting"]}
+{"question": "What is the difference between the organised and unorganised sectors?", "class": 10, "subject": "social-science", "medium": "english", "anchors": ["unorganised sector"]}
+{"question": "What is collateral in a loan?", "class": 10, "subject": "social-science", "medium": "english", "anchors": ["collateral"]}
+{"question": "What was the Non-Cooperation Movement?", "class": 10, "subject": "social-science", "medium": "english", "anchors": ["Non-Cooperation"]}
+{"question": "Why did Gandhiji start the Salt March?", "class": 10, "subject": "social-science", "medium": "english", "anchors": ["Salt March"]}
+{"question": "What is globalisation?", "class": 10, "subject": "social-science", "medium": "english", "anchors": ["globalisation"]}
+{"question": "What role do political parties play in a democracy?", "class": 10, "subject": "social-science", "medium": "english", "anchors": ["political party"]}
+{"question": "Who wrote the letter to God and what did he ask for?", "class": 10, "subject": "english", "medium": "english", "anchors": ["Lencho"]}
+{"question": "What happened to Valli on her bus journey?", "class": 10, "subject": "english", "medium": "english", "anchors": ["Valli"]}
+{"question": "What is uniform circular motion?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["uniform circular motion"]}
+{"question": "What is the work-energy theorem?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["work-energy theorem"]}
+{"question": "What is the moment of inertia?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["moment of inertia"]}
+{"question": "What does Kepler's law of areas say?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["law of areas"]}
+{"question": "What is escape speed?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["escape speed"]}
+{"question": "What is the first law of thermodynamics?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["first law of thermodynamics"]}
+{"question": "What is simple harmonic motion?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["simple harmonic motion"]}
+{"question": "What is the mole concept?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["mole"], "section": "Mole concept"}
+{"question": "What is the Heisenberg uncertainty principle?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["uncertainty principle"]}
+{"question": "What does VSEPR theory predict?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["VSEPR"]}
+{"question": "What is enthalpy?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["enthalpy"]}
+{"question": "What is an oxidation number?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["oxidation number"]}
+{"question": "What is Markovnikov's rule?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["Markovnikov"]}
+{"question": "What is binomial nomenclature?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["binomial nomenclature"]}
+{"question": "What are the phases of mitosis?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["prophase"]}
+{"question": "What is the Calvin cycle?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["Calvin cycle"]}
+{"question": "What is glycolysis?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["glycolysis"]}
+{"question": "How do enzymes act as catalysts?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["enzyme", "active site"]}
+{"question": "What is the role of the pituitary gland?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["pituitary"]}
+{"question": "What is tidal volume?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["tidal volume"]}
+{"question": "What is the formula for the number of permutations?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["permutations"]}
+{"question": "What is the sum of a geometric progression?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["G.P."]}
+{"question": "What is the standard deviation?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["standard deviation"]}
+{"question": "What is the modulus of a complex number?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["modulus", "conjugate"]}
+{"question": "What was the Green Revolution?", "class": 11, "subject": "economics", "medium": "english", "anchors": ["Green Revolution"]}
+{"question": "What are plate tectonics?", "class": 11, "subject": "geography", "medium": "english", "anchors": ["plate tectonics"]}
+{"question": "What is the Indian Standard Time meridian?", "class": 11, "subject": "geography", "medium": "english", "anchors": ["Standard Meridian"]}
+{"question": "Why was the Constitution of India needed?", "class": 11, "subject": "political-science", "medium": "english", "anchors": ["constitution"]}
+{"question": "What is the difference between negative and positive liberty?", "class": 11, "subject": "political-science", "medium": "english", "anchors": ["liberty"], "section": "NEGATIVE AND POSITIVE LIBERTY"}
+{"question": "What is a business?", "class": 11, "subject": "business-studies", "medium": "english", "anchors": ["business"], "section": "Characteristics of Business"}
+{"question": "What is the accounting equation?", "class": 11, "subject": "accountancy", "medium": "english", "anchors": ["accounting equation"]}
+{"question": "What is a trial balance?", "class": 11, "subject": "accountancy", "medium": "english", "anchors": ["trial balance"]}
+{"question": "What is memory in psychology?", "class": 11, "subject": "psychology", "medium": "english", "anchors": ["sensory memory"]}
+{"question": "What is an algorithm?", "class": 11, "subject": "computer-science", "medium": "english", "anchors": ["algorithm"], "section": "Why do we need an Algorithm"}
+{"question": "What is a list in Python?", "class": 11, "subject": "computer-science", "medium": "english", "anchors": ["list"], "section": "Introduction to List"}
+{"question": "What is recombinant DNA?", "class": 11, "subject": "biotechnology", "medium": "english", "anchors": ["recombinant DNA"]}
+{"question": "What is an electric dipole?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["electric dipole"]}
+{"question": "What is Kirchhoff's junction rule?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["junction rule"]}
+{"question": "What is the Biot-Savart law?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Biot-Savart"]}
+{"question": "How does an AC generator work?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["AC generator"]}
+{"question": "What are electromagnetic waves?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["electromagnetic waves"]}
+{"question": "What is total internal reflection?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["total internal reflection"]}
+{"question": "What is Huygens principle?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Huygens"]}
+{"question": "What is the de Broglie wavelength?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["de Broglie"]}
+{"question": "What is the Bohr model of the hydrogen atom?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Bohr"]}
+{"question": "What is nuclear binding energy?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["binding energy"]}
+{"question": "What does Raoult's law state?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Raoult"]}
+{"question": "What is the Nernst equation?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Nernst"]}
+{"question": "What is the order of a reaction?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["order of a reaction"]}
+{"question": "What is a coordination compound?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["coordination compound"]}
+{"question": "What is the Lucas test?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Lucas"]}
+{"question": "What is the Cannizzaro reaction?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Cannizzaro"]}
+{"question": "What is a peptide bond?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["peptide bond"]}
+{"question": "What is the Hardy-Weinberg principle?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["Hardy-Weinberg"]}
+{"question": "How is DNA packaged in a nucleosome?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["nucleosome"]}
+{"question": "What is the lac operon?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["lac operon"]}
+{"question": "What is innate immunity?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["innate immunity"]}
+{"question": "What are restriction enzymes?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["restriction enzyme"]}
+{"question": "What is an equivalence relation?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["equivalence relation"]}
+{"question": "When is a function continuous at a point?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["continuous at"]}
+{"question": "What is the scalar product of two vectors?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["scalar product"]}
+{"question": "What is a linear programming problem?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["linear programming"]}
+{"question": "What is the inverse of a matrix?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["inverse of a"]}
+{"question": "What was the Great Bath at Mohenjodaro?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Great Bath"]}
+{"question": "Who were the Mahajanapadas?", "class": 12, "subject": "history", "medium": "english", "anchors": ["mahajanapadas"]}
+{"question": "How was the Constituent Assembly formed?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Constituent Assembly"]}
+{"question": "What was the Cold War?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["Cold War"]}
+{"question": "What is the European Union?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["European Union"]}
+{"question": "What happened during the Emergency in 1975?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["Emergency"]}
+{"question": "What is the multiplier in macroeconomics?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["multiplier"], "section": "Multiplier Mechanism"}
+{"question": "What is a production possibility frontier?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["production possibility"]}
+{"question": "What is perfect competition?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["perfect competition"]}
+{"question": "What is the balance of payments?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["balance of payments"]}
+{"question": "What is a partnership deed?", "class": 12, "subject": "accountancy", "medium": "english", "anchors": ["partnership deed"]}
+{"question": "What is goodwill in a partnership firm?", "class": 12, "subject": "accountancy", "medium": "english", "anchors": ["goodwill"], "section": "Meaning of Goodwill"}
+{"question": "What are the principles of management by Fayol?", "class": 12, "subject": "business-studies", "medium": "english", "anchors": ["Fayol"]}
+{"question": "What is marketing mix?", "class": 12, "subject": "business-studies", "medium": "english", "anchors": ["marketing mix"]}
+{"question": "What is the caste system in Indian society?", "class": 12, "subject": "sociology", "medium": "english", "anchors": ["caste"]}
+{"question": "What are psychological disorders?", "class": 12, "subject": "psychology", "medium": "english", "anchors": ["psychological disorders"]}
+{"question": "What is a stack data structure?", "class": 12, "subject": "computer-science", "medium": "english", "anchors": ["stack"], "section": "3.2 Stack"}
+{"question": "What is a pandas DataFrame?", "class": 12, "subject": "informatics-practices", "medium": "english", "anchors": ["DataFrame"]}
+{"question": "Who is M. Hamel in The Last Lesson?", "class": 12, "subject": "english", "medium": "english", "anchors": ["M. Hamel"]}
+{"question": "अम्ल और क्षारक में क्या अंतर है?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["क्षारक"]}
+{"question": "विद्युत धारा क्या है?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["विद्युत धारा"], "section": "विद्युत धारा और परिपथ"}
+{"question": "ओम का नियम क्या है?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["ओम"]}
+{"question": "द्विघात समीकरण का विविक्तकर क्या है?", "class": 10, "subject": "maths", "medium": "hindi", "anchors": ["विविक्तकर"]}
+{"question": "समांतर श्रेढ़ी का nवाँ पद कैसे निकालते हैं?", "class": 10, "subject": "maths", "medium": "hindi", "anchors": ["समांतर श्रेढ़ी"]}
+{"question": "संघवाद क्या है?", "class": 10, "subject": "social-science", "medium": "hindi", "anchors": ["संघवाद"]}
+{"question": "असहयोग आंदोलन क्या था?", "class": 10, "subject": "social-science", "medium": "hindi", "anchors": ["असहयोग"]}
+{"question": "सूरदास के पद किस भाषा में हैं?", "class": 10, "subject": "hindi", "medium": "hindi", "anchors": ["सूरदास"]}
+{"question": "न्यूटन का गति का पहला नियम क्या है?", "class": 11, "subject": "physics", "medium": "hindi", "anchors": ["न्यूटन"]}
+{"question": "प्रकाश-विद्युत प्रभाव क्या है?", "class": 12, "subject": "physics", "medium": "hindi", "anchors": ["प्रकाश-विद्युत"]}
+{"question": "परासरण दाब क्या है?", "class": 12, "subject": "chemistry", "medium": "hindi", "anchors": ["परासरण"]}
+{"question": "द्विनिषेचन क्या है?", "class": 12, "subject": "biology", "medium": "hindi", "anchors": ["द्वि-निषेचन"]}
+{"question": "आव्यूह का व्युत्क्रम क्या है?", "class": 12, "subject": "maths", "medium": "hindi", "anchors": ["व्युत्क्रम"], "section": "व्युत्क्रमणीय आव्यूह"}
+{"question": "अल-बिरूनी ने जाति व्यवस्था के बारे में क्या लिखा?", "class": 12, "subject": "history", "medium": "hindi", "anchors": ["अल-बिरूनी"]}
+{"question": "शीत युद्ध क्या था?", "class": 12, "subject": "political-science", "medium": "hindi", "anchors": ["शीतयुद्ध"]}
+{"question": "विद्यास्थानानि कति सन्ति?", "class": 12, "subject": "sanskrit", "medium": "sanskrit", "anchors": ["विद्यास्थान"]}

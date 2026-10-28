@@ -4,7 +4,8 @@ question from its anchor terms, without using the retriever being evaluated.
     python scripts/resolve_gold.py data/tenants/dev eval/seeds.jsonl eval/gold
 
 A seed is a gold line with "anchors" (short terms the answering passage contains) instead
-of "chapter"/"expected_pages"; "chapter" may be given to narrow the search. Anchors are
+of "chapter"/"expected_pages"; "chapter" and "section" (part of a section heading, e.g.
+"Meaning of Goodwill") may be given to narrow the search. Anchors are
 matched case-insensitively against the indexed chunks (exercises are not indexed, so a
 term that only appears in an exercise is reported, not resolved). The passages with the
 most anchor occurrences give the expected chapter and pages.
@@ -33,6 +34,8 @@ def resolve(seed: dict, chunks: list[dict]) -> dict | None:
     for c in chunks:
         if seed.get("chapter") and c["chapter"] != seed["chapter"]:
             continue
+        if seed.get("section") and norm(seed["section"]) not in norm(c.get("section") or ""):
+            continue
         text = norm(c["text"])
         counts = [text.count(a) for a in anchors]
         if all(counts):
@@ -46,7 +49,7 @@ def resolve(seed: dict, chunks: list[dict]) -> dict | None:
     book, chapter = Counter((c["book_code"], c["chapter"]) for c in top).most_common(1)[0][0]
     pages = sorted({p for c in top if (c["book_code"], c["chapter"]) == (book, chapter)
                     for p in c["pages"]})
-    gold = {k: v for k, v in seed.items() if k != "anchors"}
+    gold = {k: v for k, v in seed.items() if k not in ("anchors", "section")}
     return {**gold, "book_code": book, "chapter": chapter, "expected_pages": pages}
 
 
