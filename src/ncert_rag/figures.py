@@ -204,7 +204,10 @@ def extract_figures(pdf_path: Path, doc: SourceDoc) -> list[dict]:
                     "pdf_page": page.number + 1,
                     "page": printed[page.number] or page.number + 1,
                     "number": m[2],
-                    "caption": _clean(m[3])[:200],
+                    # caption_raw is the evidence: the corpus-wide Indic repair votes on
+                    # the text the PDF gave, so `caption` is only ever derived from it
+                    "caption": (caption := _clean(m[3])[:200]),
+                    "caption_raw": caption,
                     "bbox": (box := _figure_box(ink, b[:4], blocks, page.rect)),
                     # a box this big means the figure could not be told apart from the
                     # page: show the whole page rather than a misleading crop
@@ -242,6 +245,11 @@ _ASK_WORDS = {"draw", "show", "diagram", "labelled", "label", "explain", "descri
 
 def _content_words(text: str) -> set[str]:
     return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 3} - _ASK_WORDS
+
+
+def caption_overlap(figure: dict, question: str) -> int:
+    """Content words the figure's caption shares with the question."""
+    return len(_content_words(question) & _content_words(figure["caption"]))
 
 
 def figures_for_hits(figures_dir: Path, hits: list[dict], limit: int = 4,

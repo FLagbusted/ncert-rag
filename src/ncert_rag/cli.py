@@ -17,7 +17,10 @@ from .llm import get_llm
 from .ncert_import import apply_import, plan_import
 from .paths import BASIS_FILE, scan_sources
 from .figures import figures_for_hits, render_figure
+from .gold import contains_anchors
 from .pipeline import build_figures, ingest, reindex
+from .query import ask as ask_question, figure_hits
+from .serve import serve
 
 
 def _ctx(args):
@@ -66,7 +69,7 @@ def cmd_check(args):
 
 def cmd_ingest(args):
     settings, tenant, allowlist = _ctx(args)
-    stats = ingest(tenant, settings, allowlist)
+    stats = ingest(tenant, settings, allowlist, jobs=args.jobs, redo=args.redo)
     print(json.dumps({k: v for k, v in stats.items() if k != "problems"}))
 
 
@@ -78,7 +81,7 @@ def cmd_reindex(args):
 def cmd_figures(args):
     _, tenant, allowlist = _ctx(args)
     tenant.dir("figures").mkdir(parents=True, exist_ok=True)
-    n = build_figures(tenant, allowlist, redo=args.redo)
+    n = build_figures(tenant, allowlist, redo=args.redo, jobs=args.jobs)
     print(f"{n} figures indexed")
 
 
@@ -92,21 +95,15 @@ def _filters(args):
 def cmd_ask(args):
     settings, tenant, _ = _ctx(args)
     idx, emb, llm = Index.load(tenant.dir("index")), get_embedder(settings), get_llm(settings)
-    r = settings.get("retrieval", {})
-    query = (search_query(args.question, llm) if args.medium != "hindi"
-             else normalize_math(args.question))
-    hits = idx.search(query, emb, r.get("top_k", 6), r.get("rrf_k", 60), _filters(args))
-    guard = settings.get("copy_guard", {})
-    out = answer(args.question, hits, llm, guard.get("max_shared_words", 12),
-                 guard.get("max_quote_words", 0))
+    out = ask_question(args.question, idx, emb, llm, settings, tenant.dir("figures"),
+                       _filters(args), args.medium)
     print(out["answer"])
     for c in out["citations"]:
         print(f"  - {c}")
-    cited = [h for h in hits if any(c.endswith(citation_label(h)) for c in out["citations"])]
-    figs = figures_for_hits(tenant.dir("figures"), cited, question=args.question)
-    if figs:
-        print("Figures:")
-    for f in figs:
+    if out["figures"]:
+        print("The book's own figures for this question:" if not out["citations"]
+              else "Figures:")
+    for f in out["figures"]:
         h = f["hit"]
         print(f"  - Fig. {f['number']} {f['caption']} (Class {h['class']} "
               f"{str(h['subject']).title()}, Ch. {h['chapter']}, p. {f['page']})")
@@ -116,6 +113,11 @@ def cmd_ask(args):
             png = out_dir / f"{h['book_code']}_ch{h['chapter']:02d}_fig{f['number']}.png"
             png.write_bytes(render_figure(tenant.dir("sources") / f"{f['doc_id']}.pdf", f))
             print(f"      saved {png}")
+
+
+def cmd_serve(args):
+    settings, tenant, _ = _ctx(args)
+    serve(tenant, settings, args.host, args.port)
 
 
 def cmd_paper(args):
@@ -145,6 +147,16 @@ def _gold_hit(r: dict, g: dict) -> bool:
             and r.get("book_code") == g.get("book_code", r.get("book_code")))
 
 
+def _answers_it(r: dict, g: dict) -> bool:
+    """A passage that is not on a gold page but contains every term the gold was resolved
+    from, so it answers the question too. The gold keeps the densest three chunks only,
+    and the books define a concept in several places; without this, an answer citing
+    enthalpy's p. 29 instead of pp. 19-21 is counted as wrong as one about something else.
+    Needs index.store_chunk_text."""
+    return (r.get("book_code") == g.get("book_code", r.get("book_code"))
+            and contains_anchors(r.get("text", ""), g.get("anchors")))
+
+
 def cmd_eval(args):
     """Gold file lines: {"question": str, "class": 10, "subject": "science",
     "medium": "english", "book_code": "jesc1", "chapter": 6, "expected_pages": [98, 99]}
@@ -152,9 +164,10 @@ def cmd_eval(args):
     A line with "expected_figure": "16.3" also counts whether that figure is among those
     shown with the retrieved passages (with --answers: with the cited ones, as `ask` does).
 
-    With --answers, also generates each answer and counts how many cite a gold page, say
-    "not covered", or fall back to page pointers (copy guard); every answer is written to
-    outputs/ for reading."""
+    With --answers, also generates each answer and grades its citations: cites_gold (a
+    gold page), cites_answering (another page holding every "anchor" term the gold was
+    resolved from — the books define a concept in several places), cites_other, or
+    not_covered / guarded. Every answer is written to outputs/ for reading."""
     settings, tenant, _ = _ctx(args)
     idx, emb = Index.load(tenant.dir("index")), get_embedder(settings)
     llm = get_llm(settings) if args.answers else None
@@ -186,12 +199,14 @@ def cmd_eval(args):
                 cited = [r for r in res if any(c.endswith(citation_label(r)) for c in out["citations"])]
                 outcome = ("guarded" if out["guarded"] else
                            "not_covered" if not out["citations"] else
-                           "cites_gold" if any(_gold_hit(r, g) for r in cited) else "cites_other")
+                           "cites_gold" if any(_gold_hit(r, g) for r in cited) else
+                           "cites_answering" if any(_answers_it(r, g) for r in cited) else
+                           "cites_other")
                 outcomes[outcome] += 1
                 quoted += out["quoted"]
                 fig = None
                 if "expected_figure" in g:
-                    fig = shows(cited, g)
+                    fig = shows(figure_hits(res, out["citations"]), g)
                     fig_total, fig_hits = fig_total + 1, fig_hits + fig
                 records.append({**g, "outcome": outcome, "quoted": out["quoted"],
                                 "answer": out["answer"],
@@ -208,9 +223,14 @@ def cmd_eval(args):
         out_file = out_dir / f"eval-answers-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
         out_file.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records),
                             encoding="utf-8")
+        n = sum(outcomes.values())
+        right = outcomes["cites_gold"] + outcomes["cites_answering"]
         print("answers: " + ", ".join(f"{k} {v}" for k, v in outcomes.most_common())
-              + f" (of {sum(outcomes.values())}; {quoted} quote the book); "
-              f"written to {out_file}")
+              + f" (of {n}; {quoted} quote the book)")
+        print(f"cite a passage that answers the question: {right}/{n} = {right / max(1, n):.2%}"
+              f" (cites_answering = a page the gold does not list but which holds every "
+              f"anchor term)")
+        print(f"written to {out_file}")
 
 
 def main(argv=None):
@@ -233,10 +253,17 @@ def main(argv=None):
     sp.add_argument("--copy", action="store_true", help="copy files instead of symlinking")
     sp.add_argument("--dry-run", action="store_true")
     add("check", cmd_check)
-    add("ingest", cmd_ingest)
+    sp = add("ingest", cmd_ingest)
+    sp.add_argument("-j", "--jobs", type=int, default=0, metavar="N",
+                    help="chapters to extract in parallel (default: every core; "
+                         "use 2 on a machine with 8 GB of RAM)")
+    sp.add_argument("--redo", action="store_true",
+                    help="re-extract every chapter, including those already up to date")
     add("reindex", cmd_reindex, help="re-chunk extracted pages and rebuild the index")
     sp = add("figures", cmd_figures, help="index figure locations (no re-embedding)")
     sp.add_argument("--redo", action="store_true", help="rebuild existing figure files")
+    sp.add_argument("-j", "--jobs", type=int, default=0, metavar="N",
+                    help="chapters to index in parallel (default: every core)")
     for name, fn in (("ask", cmd_ask),):
         sp = add(name, fn)
         sp.add_argument("question")
@@ -246,6 +273,10 @@ def main(argv=None):
         sp.add_argument("--chapters", type=int, nargs="*")
         sp.add_argument("--save-figures", metavar="DIR",
                         help="also save the figures on the cited pages as PNGs")
+    sp = add("serve", cmd_serve, help="one resident process with a web page and a JSON API")
+    sp.add_argument("--host", default="127.0.0.1",
+                    help="0.0.0.0 to serve the staffroom LAN (there is no authentication)")
+    sp.add_argument("--port", type=int, default=8000)
     sp = add("paper", cmd_paper)
     sp.add_argument("--blueprint", required=True)
     sp.add_argument("--chapters", type=int, nargs="+", required=True)

@@ -8,6 +8,9 @@ from .embed import _TOKEN as _WORD, tokenize
 
 ANSWER_SYSTEM = (
     "You help CBSE teachers and students. Answer ONLY from the numbered sources. "
+    "If the question asks for a drawing or a labelled diagram, do not refuse: name the "
+    "parts to label and what each one does, from the sources; the book's own figure is "
+    "shown to the reader separately. "
     "Write in your own words; do not copy sentences. After each claim add the source tag in "
     "square brackets, e.g. [S3]. If the sources do not cover the question, reply "
     "exactly: Not covered in the indexed books. Answer in the language of the question."
@@ -137,6 +140,16 @@ def _parse_json(raw: str) -> dict:
 STRICT_RETRY = ("Your previous draft copied a long passage from the sources. Rewrite the "
                 "answer fully in your own words, shorter, keeping the source ids.")
 
+# A generic "stop copying" leaves the model guessing which words were the problem, and a
+# second draft that copies anywhere costs the reader the whole answer. Naming the runs
+# turns the retry into an edit: "State Ohm's law" came back with the law stated twice, in
+# two sources' words, and both had to go for one to stay.
+REWORD_THESE = ("These phrases in your draft repeat the sources word for word:\n{runs}\n"
+                "Write the answer again, keeping its facts and source tags, with {keep}")
+KEEP_ONE = ("the FIRST phrase exactly as it is -- it is the statement being asked for -- "
+            "and every other phrase above said in your own words.")
+KEEP_NONE = "every phrase above said in your own words."
+
 
 def shared_spans(candidate: str, source: str, min_words: int) -> list[tuple[int, int]]:
     """Character spans of the candidate that repeat the source word for word, at least
@@ -166,6 +179,18 @@ def _as_quote(text: str, span: tuple[int, int]) -> str:
     if re.search(r'["“]\W*$', text[:s]):
         return text
     return f"{text[:s]}“{text[s:e]}”{text[e:]}"
+
+
+def _reword_rule(draft: str, source_text: str, max_shared_words: int,
+                 max_quote_words: int) -> str:
+    """The retry, with the copied runs quoted back. The first run may stay when the policy
+    allows one quote and it is short enough to be a statement rather than a passage."""
+    runs = [draft[s:e] for s, e in shared_spans(draft, source_text, max_shared_words)]
+    if not runs:
+        return STRICT_RETRY
+    keep_first = max_quote_words and len(tokenize(runs[0])) <= max_quote_words
+    listed = "\n".join(f'- "{" ".join(r.split())}"' for r in runs[:5])
+    return REWORD_THESE.format(runs=listed, keep=KEEP_ONE if keep_first else KEEP_NONE)
 
 
 def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
@@ -198,9 +223,8 @@ def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
     text = complete(system)
     copied, quote = check(text)
     if copied:
-        retry = STRICT_RETRY + (" Only one short statement may keep the book's words."
-                                if max_quote_words else "")
-        text = complete(system + " " + retry)
+        text = complete(system + " " + _reword_rule(text, source_text, max_shared_words,
+                                                    max_quote_words))
         copied, quote = check(text)
         if copied:
             # still copying: give pointers instead of text

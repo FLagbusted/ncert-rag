@@ -85,14 +85,31 @@ guard cells, which swell to open the pore when water flows into them and shrink 
 ./rag eval  --tenant school --gold eval/gold/10_science_english.jsonl -k 5   # needs a gold file
 ```
 
-Answers also list the figures on the cited pages (those the passage refers to first);
-`--save-figures DIR` writes them as PNGs, cropped from the PDF on demand:
+Answers also list the book's own figures for the question: those on the cited pages first,
+then figures from the rest of the retrieved passages whose caption shares a word with the
+question. "Draw a labelled diagram of X" is answered with the parts to label and the
+figure, even when nothing is cited — the figure is the answer there. `--save-figures DIR`
+writes them as PNGs, cropped from the PDF on demand:
 
 ```console
 Figures:
   - Fig. 5.1 Cross-section of a leaf (Class 10 Science, Ch. 5, p. 83)
       saved figs/jesc1_ch05_fig5.1.png
 ```
+
+### Serve it (one resident process)
+
+```bash
+./rag serve --tenant school                 # http://127.0.0.1:8000
+./rag serve --tenant school --host 0.0.0.0   # the staffroom LAN; there is no authentication
+```
+
+A cold `rag ask` spends ~9 s loading the index and ~15 s loading the embedder before the
+model is asked; `serve` loads both once. Warm answers take ~5-25 s. It gives a plain web
+page for teachers plus a JSON API: `GET /health`, `POST /ask`
+`{question, class, subject, medium, chapters}` -> answer, citations and figures, and
+`GET /figure?doc=<doc_id>&number=<n>` -> PNG cropped from the PDF. Standard library only,
+so it needs nothing installed beyond the engine; keep it on the LAN, not the internet.
 
 `ask` filters: `--class`, `--subject`, `--medium`, `--chapters`. `paper` writes to
 `data/tenants/<tenant>/outputs/`. `./rag` uses `.venv`, sets `PYTHONPATH`, starts Ollama if

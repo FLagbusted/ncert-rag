@@ -9,13 +9,14 @@ from ncert_rag.embed import HashingEmbedder
 from ncert_rag.extract import (_function_word_gain, _unshift_span, collapse_doubled_signs,
                                collapse_overprint, conjunct_repairs, fix_symbol_font, glyph_maps,
                                looks_garbled, repair_conjuncts, repair_glyphs)
-from ncert_rag.figures import extract_figures, figures_for_hits, render_figure
+from ncert_rag.figures import (extract_figures, figures_for_hits, figures_path,
+                               load_figures, render_figure, write_figures)
 from ncert_rag.generate import (generate_section, longest_shared_run, normalize_math,
                                  render_paper)
 from ncert_rag.index import Index
 from ncert_rag.llm import EchoLLM
 from ncert_rag.paths import is_allowed, parse_source_path
-from ncert_rag.pipeline import ingest, reindex
+from ncert_rag.pipeline import build_figures, ingest, reindex
 
 SETTINGS = {"chunking": {"target_words": 60, "overlap_words": 10},
             "embedding": {"backend": "hashing"}, "index": {"store_chunk_text": True}}
@@ -225,6 +226,62 @@ def test_ingest_search_and_paper(tenant):
     assert "Maximum marks: 6" in paper and "p. 4" in key
 
 
+def test_second_ingest_skips_chapters_already_extracted(tenant):
+    """An interrupted run, or one new book, must not mean re-reading every PDF."""
+    ingest(tenant, SETTINGS, ALLOW, log=lambda *_: None)
+    lines = []
+    ingest(tenant, SETTINGS, ALLOW, log=lines.append)
+    assert any("0 chapter(s) to extract" in l and "1 already up to date" in l for l in lines)
+
+    next(tenant.dir("extracted").rglob("*.pages.jsonl")).unlink()   # as after a crash
+    lines = []
+    stats = ingest(tenant, SETTINGS, ALLOW, log=lines.append)
+    assert any("1 chapter(s) to extract" in l for l in lines)
+    assert stats["chunks"] >= 2      # and the index is whole again
+
+
+def test_server_answers_over_http(tenant):
+    """The resident server must answer from the same path as `rag ask`."""
+    import json as _json
+    import threading
+    import urllib.error
+    import urllib.request
+    from functools import partial
+    from http.server import ThreadingHTTPServer
+
+    from ncert_rag.serve import Engine, Handler
+
+    ingest(tenant, SETTINGS, ALLOW, log=lambda *_: None)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, Engine(tenant, SETTINGS)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_port}"
+    try:
+        health = _json.load(urllib.request.urlopen(base + "/health"))
+        assert health["status"] == "ok" and health["chunks"] >= 2 and 10 in health["classes"]
+
+        req = urllib.request.Request(
+            base + "/ask", method="POST",
+            data=_json.dumps({"question": "What pigment do lantern cells contain?",
+                              "class": 10, "subject": "science"}).encode())
+        out = _json.load(urllib.request.urlopen(req))
+        assert out["citations"] and "p. 42" in out["citations"][0] and out["took_ms"] >= 0
+
+        with pytest.raises(urllib.error.HTTPError) as bad:   # a question is required
+            urllib.request.urlopen(urllib.request.Request(base + "/ask", method="POST",
+                                                          data=b'{"question": "  "}'))
+        assert bad.value.code == 400
+        with pytest.raises(urllib.error.HTTPError) as traversal:
+            urllib.request.urlopen(base + "/figure?doc=../../../../etc/passwd&number=1.1")
+        assert traversal.value.code == 400          # a client cannot name a path
+        with pytest.raises(urllib.error.HTTPError) as missing:
+            urllib.request.urlopen(
+                base + "/figure?doc=ncert/class10/english/science/xxsc1_2026-27/ch99&number=1.1")
+        assert missing.value.code == 404
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_reindex_leaves_extracted_pages_alone(tenant):
     """Corpus-wide repairs run from the raw extraction every time, never from their own
     output, so a second reindex gives the same text as the first."""
@@ -233,6 +290,39 @@ def test_reindex_leaves_extracted_pages_alone(tenant):
     before = [p.read_bytes() for p in pages]
     reindex(tenant, SETTINGS, ALLOW, log=lambda *_: None)
     assert [p.read_bytes() for p in pages] == before
+
+
+def test_reindex_derives_the_caption_from_the_raw_one(tenant):
+    """A caption is repaired from the text the PDF gave, never from the repaired caption:
+    nothing repairs a caption on read, so losing the raw one makes a better ligature map
+    useless for every figure label."""
+    ingest(tenant, SETTINGS, ALLOW, log=lambda *_: None)
+    doc_id = "ncert/class10/english/science/xxsc1_2026-27/ch06"
+    write_figures([{"doc_id": doc_id, "pdf_page": 2, "page": 42, "number": "6.3",
+                    "caption": "a stale repair", "caption_raw": "Lantern cell under glass",
+                    "bbox": (0, 0, 10, 10), "whole_page": False}],
+                  figures_path(tenant.dir("figures"), doc_id))
+    reindex(tenant, SETTINGS, ALLOW, log=lambda *_: None)
+
+    fig = load_figures(tenant.dir("figures"), doc_id)[0]
+    assert fig["caption_raw"] == "Lantern cell under glass"      # evidence survives
+    assert fig["caption"] == "Lantern cell under glass"          # derived, not "a stale repair"
+
+
+def test_build_figures_skips_what_it_already_has(tenant):
+    """`rag figures` is the cheap path (no re-embedding), so it must not redo chapters."""
+    pdf = tenant.dir("sources") / "ncert/class10/english/science/xxsc1_2026-27/ch07.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.draw_rect(pymupdf.Rect(200, 200, 400, 360), color=(0, 0, 0), fill=(0.2, 0.5, 0.2))
+    page.insert_text((200, 400), "Fig. 7.1 Lantern cell under a microscope", fontsize=10)
+    page.insert_text((300, 800), "50", fontsize=10)
+    doc.save(pdf)
+
+    first = build_figures(tenant, ALLOW, log=lambda *_: None)
+    assert first >= 1
+    assert build_figures(tenant, ALLOW, log=lambda *_: None) == 0       # nothing left to do
+    assert build_figures(tenant, ALLOW, redo=True, log=lambda *_: None) == first
 
 
 def test_copy_guard_rejects_copied_question():
@@ -336,3 +426,125 @@ def test_krutidev_conversion():
     assert krutidev_to_unicode(src) == ("भाषा को कोई गढ़ता नहीं, वह तो हवा-पानी की तरह सहज भाव से "
                                         "बह सकती है। के फिर विद्यार्थी कार्यक्रम आदर्शों हिंदुस्तान")
     assert krutidev_to_unicode("Reprint 2026-27") == "Reprint 2026-27"
+
+
+def test_an_answer_may_cite_the_other_page_that_answers_it():
+    """The gold keeps the densest chunks only, but a book defines a concept in more than
+    one place: an answer citing the other place answers the question and must not be
+    scored with answers about something else."""
+    from ncert_rag.cli import _answers_it, _gold_hit
+    from ncert_rag.gold import contains_anchors
+
+    gold = {"book_code": "kech1", "chapter": 5, "expected_pages": [19, 20, 21],
+            "anchors": ["enthalpy", "constant pressure"]}
+    other_page = {"book_code": "kech1", "chapter": 5, "pages": [29],
+                  "text": "Enthalpy H is the heat change at constant pressure."}
+    assert not _gold_hit(other_page, gold)      # not a page the gold names
+    assert _answers_it(other_page, gold)        # but it does answer the question
+
+    off_topic = {"book_code": "kech1", "chapter": 5, "pages": [31],
+                 "text": "Entropy is a measure of disorder."}
+    assert not _answers_it(off_topic, gold)
+
+    # typography differs between a seed and a PDF, and an anchor missing is a miss
+    assert contains_anchors("Hund’s rule of maximum multiplicity",
+                            ["hund's rule", "maximum multiplicity"])
+    assert not contains_anchors("Hund's rule", ["hund's rule", "maximum multiplicity"])
+
+
+def _resolver():
+    """resolve_gold.py is a script, not part of the package; load it by path."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "resolve_gold", Path(__file__).parent.parent / "scripts" / "resolve_gold.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_gold_resolves_to_the_chapter_that_explains_the_term():
+    """Four rules the gold depends on, each learned from a gold that was wrong: a section
+    heading naming the term beats raw frequency; otherwise the passage that repeats it
+    most decides the chapter; a seed naming a figure must land in a chapter that HAS that
+    figure; and a tie nothing can settle is reported, not decided by book order."""
+    rg = _resolver()
+    chunk = lambda book, ch, pages, text, section=None: {
+        "book_code": book, "chapter": ch, "pages": pages, "text": text, "section": section}
+
+    # the chapter with the heading wins over the chapter that uses the term far more often
+    chunks = [chunk("leph1", 5, [2], "an electric dipole, like an electric dipole, "
+                                     "behaves as an electric dipole does"),
+              chunk("leph1", 1, [21], "an electric dipole is", section="1.10 ELECTRIC DIPOLE")]
+    seed = {"question": "What is an electric dipole?", "class": 12, "subject": "physics",
+            "medium": "english", "anchors": ["electric dipole"]}
+    assert rg.resolve(seed, chunks)["chapter"] == 1
+
+    # the explaining passage wins even though another chapter mentions it in more places
+    chunks = [chunk("kegy1", 2, [1], "the plate tectonics theory is noted here"),
+              chunk("kegy2", 4, [5], "plate tectonics. plate tectonics explained at length"),
+              chunk("kegy2", 9, [3], "plate tectonics again"),
+              chunk("kegy2", 9, [4], "plate tectonics once more")]
+    seed = {"question": "What are plate tectonics?", "class": 11, "subject": "geography",
+            "medium": "english", "anchors": ["plate tectonics"]}
+    g = rg.resolve(seed, chunks)
+    assert (g["book_code"], g["chapter"], g["expected_pages"]) == ("kegy2", 4, [5])
+    assert g["anchors"] == ["plate tectonics"]      # the eval needs them to grade citations
+
+    # a figure seed is pinned to the chapter holding the figure, however dense the rest
+    chunks = [chunk("kebo1", 7, [4], "ureters urinary bladder nephron ureters nephron"),
+              chunk("kebo1", 16, [2], "ureters, urinary bladder and nephron")]
+    figures = {("kebo1", 16): [{"number": "16.1", "caption": "Human Urinary system"}]}
+    seed = {"question": "Draw a diagram of the human urinary system.", "class": 11,
+            "subject": "biology", "medium": "english",
+            "anchors": ["ureters", "urinary bladder", "nephron"],
+            "figure": "Human Urinary system"}
+    g = rg.resolve(seed, chunks, figures)
+    assert (g["chapter"], g["expected_figure"]) == (16, "16.1")
+
+    # nothing separates these two, so the seed is reported rather than silently resolved
+    ambiguous = []
+    chunks = [chunk("lebo1", 5, [28], "polymerase chain reaction"),
+              chunk("lebo1", 9, [12], "polymerase chain reaction")]
+    seed = {"question": "What is PCR?", "class": 12, "subject": "biology",
+            "medium": "english", "anchors": ["polymerase chain reaction"]}
+    rg.resolve(seed, chunks, None, ambiguous)
+    assert ambiguous and ambiguous[0][1] == [("lebo1", 5), ("lebo1", 9)]
+
+
+def test_the_retry_names_the_copied_phrases():
+    """A draft that states the law twice, in two sources' words, used to cost the reader
+    the whole answer ("Please read the pages cited below"): a generic "stop copying" left
+    the model guessing which words were the problem. The retry quotes the runs back and
+    asks for one to stay."""
+    from ncert_rag.generate import _reword_rule, answer
+
+    source = ("The potential difference across the ends of a given metallic wire is "
+              "directly proportional to the current through it. "
+              "the potential difference across a resistor is directly proportional to "
+              "the current through it, at a constant temperature")
+    draft = ("The potential difference across the ends of a given metallic wire is "
+             "directly proportional to the current through it [S1]. In other words, "
+             "the potential difference across a resistor is directly proportional to "
+             "the current through it, at a constant temperature [S2].")
+    rule = _reword_rule(draft, source, 12, 40)
+    assert rule.count("\n- \"") == 2                  # both runs named
+    assert "FIRST phrase exactly as it is" in rule    # one may stay: it is the statement
+    # with quoting switched off, nothing may stay
+    assert "own words" in _reword_rule(draft, source, 12, 0)
+
+    # the second draft is what the reader gets, so a model that fixes it is not guarded
+    class Fixed:
+        def __init__(self):
+            self.calls = 0
+
+        def complete(self, system, user):
+            self.calls += 1
+            if self.calls == 1:
+                return draft
+            return ("The potential difference across the ends of a given metallic wire is "
+                    "directly proportional to the current through it [S1]. Resistance is "
+                    "the ratio of the two [S2].")
+    hits = [{"chunk_id": f"x#000{i}", "publisher": "ncert", "class": 10, "chapter": 11,
+             "pages": [5 + i], "text": source} for i in range(2)]
+    out = answer("State Ohm's law.", hits, Fixed(), 12, 40)
+    assert not out["guarded"] and out["quoted"] and out["answer"].startswith("“The potential")
