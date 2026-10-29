@@ -69,9 +69,10 @@ def _repair_indic(extracted: list[tuple], log=print):
 def _chunk_all(tenant: Tenant, settings: dict, extracted: list[tuple]) -> list[dict]:
     ccfg = settings.get("chunking", {})
     all_chunks = []
+    # extracted pages stay as the PDF gave them: the Indic repairs vote across the corpus,
+    # and voting again on text already repaired loses the evidence ('Ïोत' = स्रोत)
     for doc, pages in extracted:
         rel = Path(doc.doc_id)
-        write_jsonl(pages, tenant.dir("extracted") / rel.parent / f"{rel.name}.pages.jsonl")
         chunks = chunk_pages([p for p in pages if not p["needs_ocr"]], doc,
                              ccfg.get("target_words", 220), ccfg.get("overlap_words", 40))
         write_jsonl(chunks, tenant.dir("chunks") / rel.parent / f"{rel.name}.chunks.jsonl")

@@ -254,28 +254,64 @@ def unshift(text: str) -> str:
                    for c in text)
 
 
+# three letters or more: two-letter ones come from geometry labels ("RQ" = on, "LQ" = in)
+_FUNCTION_WORDS = {"the", "and", "are", "for", "with", "that", "this", "from", "which",
+                   "was", "were", "has", "have", "not", "can", "also"}
+_SHORT_FUNCTION_WORDS = {"of", "in", "to", "is", "on", "an", "as", "be", "by", "or", "at", "it"}
+
+
+def _function_word_gain(text: str) -> int:
+    """How many more of the commonest English words appear once the text is shifted back.
+    A glyph-index font spells them "WKH", "RI", "DQG", "LQ", which no real text does; a
+    vowel test is not enough, since capitals shift into lowercase strings that pass it
+    (THE = "qeb", "2026" = "OMOS"). Only words with no lowercase letter count: in a
+    capitalised word just the capital shifts ("What" = "that")."""
+    words = [w for w in re.split(r"[\s\x03]+", text) if w and not re.search(r"[a-z]", w)]
+    # between shifted spaces (\x03) a two-letter word is no label: "1DPH\x03RI\x03DOFRKRO"
+    spaced = re.findall(r"(?<=\x03)[A-Z\\]{2}(?=\x03)", text)
+    return (sum(unshift(w).strip(".,;:()") in _FUNCTION_WORDS for w in words)
+            + sum(unshift(w) in _SHORT_FUNCTION_WORDS for w in spaced))
+
+
 def glyph_index_fonts(pdf, font_texts: dict[str, str] | None = None) -> set[str]:
-    """Fonts whose text reads as English far better shifted back. The same font can hold
-    both encodings (kech2 ch08: 44% English as is, 90% shifted), so spans decide below."""
+    """Fonts whose text shifted back gains the commonest English words: kech2 ch08, a
+    legy2 ch03 table, and kech1 ch04, which mixes both encodings. Named Kruti Dev families
+    are legacy text, never this."""
     out = set()
     for font, text in (font_texts or _font_texts(pdf)).items():
-        raw, shifted = _english_share(text), _english_share(unshift(text))
-        if shifted is not None and shifted >= 0.6 and shifted > (raw or 0) + 0.25:
+        if not _LEGACY_FONT.search(font) and _function_word_gain(text) >= 2:
             out.add(font)
     return out
 
 
+_SHIFT_CONTROL = re.compile(r"[\x03-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _shiftable(word: str) -> bool:
+    """A word that may be shifted: it has letters, mostly not lowercase. Shifted text is
+    capitals and punctuation ("WKH", "/HZLs" = Lewis), so a mostly lowercase word in the
+    same font is plain ("(Why", "-elimination"), and so are bare digits ("0.142857")."""
+    letters = re.findall(r"[A-Za-z]", word)
+    return bool(letters) and 2 * sum(c.islower() for c in letters) <= len(letters)
+
+
 def _unshift_span(text: str) -> str:
-    """Shift back the spans that read better so. A span can mix both encodings ("tKHQ
-    GUDZ" = then draw; unshift leaves b-z alone). Control characters are shifted digits
-    and punctuation ("\x15\x18\x1b" = 258) and never plain text. Shifted capitals read as
-    English too ("XQVKDUHG" = unshared), so a tie goes to the shifted reading when no b-z
-    shows the span is plain."""
-    if re.search(r"[\x03-\x08\x0b\x0c\x0e-\x1f]", text):
+    """Shift back the words of a glyph-index font span that read better so. A span can mix
+    both encodings ("tKHQ GUDZ" = then draw; unshift leaves b-z alone). Control characters
+    are shifted digits, punctuation and spaces ("\x15\x18\x1b" = 258) and never plain
+    text. Shifted capitals read as English too ("XQVKDUHG" = unshared), so a tie goes to
+    the shifted reading when no b-z shows the words are plain."""
+    if _SHIFT_CONTROL.search(text):
         return unshift(text)
-    raw, shifted = _english_share(text) or 0, _english_share(unshift(text)) or 0
-    if shifted > raw or (shifted and shifted == raw and not re.search(r"[b-z]", text)):
-        return unshift(text)
+    if re.search(r"[\u0900-\u097f]", text):
+        return text
+    parts = re.split(r"(\s+)", text)
+    words = " ".join(w for w in parts if _shiftable(w))
+    if not words:
+        return text
+    raw, shifted = _english_share(words) or 0, _english_share(unshift(words)) or 0
+    if shifted > raw or (shifted and shifted == raw and not re.search(r"[b-z]", words)):
+        return "".join(unshift(w) if _shiftable(w) else w for w in parts)
     return text
 
 

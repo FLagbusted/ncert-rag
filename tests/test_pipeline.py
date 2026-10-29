@@ -6,16 +6,16 @@ import pytest
 
 from ncert_rag.config import Tenant
 from ncert_rag.embed import HashingEmbedder
-from ncert_rag.extract import (_unshift_span, collapse_doubled_signs, collapse_overprint,
-                               conjunct_repairs, fix_symbol_font, glyph_maps, looks_garbled,
-                               repair_conjuncts, repair_glyphs)
+from ncert_rag.extract import (_function_word_gain, _unshift_span, collapse_doubled_signs,
+                               collapse_overprint, conjunct_repairs, fix_symbol_font, glyph_maps,
+                               looks_garbled, repair_conjuncts, repair_glyphs)
 from ncert_rag.figures import extract_figures, figures_for_hits, render_figure
 from ncert_rag.generate import (generate_section, longest_shared_run, normalize_math,
                                  render_paper)
 from ncert_rag.index import Index
 from ncert_rag.llm import EchoLLM
 from ncert_rag.paths import is_allowed, parse_source_path
-from ncert_rag.pipeline import ingest
+from ncert_rag.pipeline import ingest, reindex
 
 SETTINGS = {"chunking": {"target_words": 60, "overlap_words": 10},
             "embedding": {"backend": "hashing"}, "index": {"store_chunk_text": True}}
@@ -113,8 +113,15 @@ def test_glyph_index_text_shifted_back():
     assert _unshift_span("iQ WKH SUHYLRXV XQLW") == "in the previous unit"
     assert _unshift_span("tKHQ GUDZ WKH DUURZV") == "then draw the arrows"
     assert _unshift_span("\x15\x18\x1b") == "258"
-    for plain in ("First, write the structure", "THE CELL", "catenation"):
+    for plain in ("First, write the structure", "THE CELL", "catenation", "2026", "0.142857",
+                  "12+ 3", "(Why ?)", "-elimination reaction"):
         assert _unshift_span(plain) == plain
+    # fonts are judged by the commonest words, which only real shifted text gains
+    assert _function_word_gain("iQ WKH SUHYLRXV XQLW DQG WKH QH[W") >= 2
+    assert _function_word_gain("1DPH\x03RI\x03DOFRKRO\x03LQ\x03WKH") >= 2
+    for plain in ("GDP = NDP + 2026", "WHAT DEVELOPMENT PROMISES TO THE PEOPLE", "What? Can",
+                  "side RQ = DQ", "(see questions on page 9)", "in the previous unit"):
+        assert _function_word_gain(plain) < 2
 
 
 def test_dropped_conjunct_halves_filled_from_corpus():
@@ -216,6 +223,16 @@ def test_ingest_search_and_paper(tenant):
     paper, key = render_paper({"name": "T", "class": 10, "subject": "science",
                                "duration_minutes": 30, "sections": [sec]}, {"C": qs})
     assert "Maximum marks: 6" in paper and "p. 4" in key
+
+
+def test_reindex_leaves_extracted_pages_alone(tenant):
+    """Corpus-wide repairs run from the raw extraction every time, never from their own
+    output, so a second reindex gives the same text as the first."""
+    ingest(tenant, SETTINGS, ALLOW, log=lambda *_: None)
+    pages = sorted(tenant.dir("extracted").rglob("*.pages.jsonl"))
+    before = [p.read_bytes() for p in pages]
+    reindex(tenant, SETTINGS, ALLOW, log=lambda *_: None)
+    assert [p.read_bytes() for p in pages] == before
 
 
 def test_copy_guard_rejects_copied_question():

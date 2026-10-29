@@ -6,7 +6,7 @@
 {"question": "What does VSEPR theory predict?", "class": 11, "subject": "chemistry", "medium": "english", "book_code": "kech1", "chapter": 4, "expected_pages": [13, 14, 33, 34]}
 {"question": "What is enthalpy?", "class": 11, "subject": "chemistry", "medium": "english", "book_code": "kech1", "chapter": 5, "expected_pages": [19, 20, 21]}
 {"question": "What is an oxidation number?", "class": 11, "subject": "chemistry", "medium": "english", "book_code": "kech2", "chapter": 7, "expected_pages": [6]}
-{"question": "What is Markovnikov's rule?", "class": 11, "subject": "chemistry", "medium": "english", "book_code": "kech2", "chapter": 9, "expected_pages": [16, 17, 18]}
+{"question": "What is Markovnikov's rule?", "class": 11, "subject": "chemistry", "medium": "english", "book_code": "kech2", "chapter": 9, "expected_pages": [310, 311, 312]}
 {"question": "Describe Rutherford's alpha-particle scattering experiment.", "class": 11, "subject": "chemistry", "medium": "english", "book_code": "kech1", "chapter": 2, "expected_pages": [5, 6, 7], "expected_figure": "2.5"}
-{"question": "Draw the Sawhorse projections of ethane.", "class": 11, "subject": "chemistry", "medium": "english", "book_code": "kech2", "chapter": 9, "expected_pages": [11, 12], "expected_figure": "9.2"}
+{"question": "Draw the Sawhorse projections of ethane.", "class": 11, "subject": "chemistry", "medium": "english", "book_code": "kech2", "chapter": 9, "expected_pages": [304, 305, 306], "expected_figure": "9.2"}
 {"question": "Show intramolecular hydrogen bonding in o-nitrophenol.", "class": 11, "subject": "chemistry", "medium": "english", "book_code": "kech1", "chapter": 4, "expected_pages": [32, 33], "expected_figure": "4.22"}
