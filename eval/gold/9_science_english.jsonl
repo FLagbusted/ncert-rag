@@ -1,6 +1,6 @@
-{"question": "What are the parts of a light microscope?", "class": 9, "subject": "science", "medium": "english", "book_code": "iesc1", "chapter": 2, "expected_pages": [2, 3, 4]}
-{"question": "What is the difference between a prokaryotic and a eukaryotic cell?", "class": 9, "subject": "science", "medium": "english", "book_code": "iesc1", "chapter": 2, "expected_pages": [7, 8]}
-{"question": "How does a magnifying glass help us see small objects?", "class": 9, "subject": "science", "medium": "english", "book_code": "iesc1", "chapter": 1, "expected_pages": [1, 2, 7]}
-{"question": "Draw the structure of a neuron.", "class": 9, "subject": "science", "medium": "english", "book_code": "iesc1", "chapter": 3, "expected_pages": [11], "expected_figure": "3.14"}
-{"question": "Draw the structure of a mitochondrion.", "class": 9, "subject": "science", "medium": "english", "book_code": "iesc1", "chapter": 2, "expected_pages": [10, 11, 12, 18, 19], "expected_figure": "2.14"}
-{"question": "Draw the longitudinal section of a flower.", "class": 9, "subject": "science", "medium": "english", "book_code": "iesc1", "chapter": 11, "expected_pages": [7, 8, 9, 10], "expected_figure": "11.10"}
+{"question": "What are the parts of a light microscope?", "class": 9, "subject": "science", "medium": "english", "anchors": ["microscope", "eyepiece"], "book_code": "iesc1", "chapter": 2, "expected_pages": [2, 3, 4]}
+{"question": "What is the difference between a prokaryotic and a eukaryotic cell?", "class": 9, "subject": "science", "medium": "english", "anchors": ["prokaryotic"], "book_code": "iesc1", "chapter": 2, "expected_pages": [7, 8]}
+{"question": "How does a magnifying glass help us see small objects?", "class": 9, "subject": "science", "medium": "english", "anchors": ["magnifying glass"], "book_code": "iesc1", "chapter": 1, "expected_pages": [1, 2, 7]}
+{"question": "Draw the structure of a neuron.", "class": 9, "subject": "science", "medium": "english", "anchors": ["neuron", "dendrites"], "book_code": "iesc1", "chapter": 3, "expected_pages": [11], "expected_figure": "3.14"}
+{"question": "Draw the structure of a mitochondrion.", "class": 9, "subject": "science", "medium": "english", "anchors": ["mitochondria"], "book_code": "iesc1", "chapter": 2, "expected_pages": [10, 11, 12, 18, 19], "expected_figure": "2.14"}
+{"question": "Draw the longitudinal section of a flower.", "class": 9, "subject": "science", "medium": "english", "anchors": ["ovary", "stigma"], "book_code": "iesc1", "chapter": 11, "expected_pages": [7, 8, 9, 10], "expected_figure": "11.10"}

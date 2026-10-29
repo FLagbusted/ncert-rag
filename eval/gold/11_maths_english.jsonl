@@ -1,6 +1,6 @@
-{"question": "What is the binomial theorem?", "class": 11, "subject": "maths", "medium": "english", "book_code": "kemh1", "chapter": 7, "expected_pages": [1, 7, 8, 9]}
-{"question": "How is the slope of a line defined?", "class": 11, "subject": "maths", "medium": "english", "book_code": "kemh1", "chapter": 9, "expected_pages": [2, 3, 4, 9]}
-{"question": "What is the formula for the number of permutations?", "class": 11, "subject": "maths", "medium": "english", "book_code": "kemh1", "chapter": 6, "expected_pages": [9, 10, 11, 13]}
-{"question": "What is the sum of a geometric progression?", "class": 11, "subject": "maths", "medium": "english", "book_code": "kemh1", "chapter": 8, "expected_pages": [6, 11, 12, 13, 14]}
-{"question": "What is the standard deviation?", "class": 11, "subject": "maths", "medium": "english", "book_code": "kemh1", "chapter": 13, "expected_pages": [18, 20, 30, 31]}
-{"question": "What is the modulus of a complex number?", "class": 11, "subject": "maths", "medium": "english", "book_code": "kemh1", "chapter": 4, "expected_pages": [6, 10, 11, 12]}
+{"question": "What is the binomial theorem?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["Binomial Theorem"], "book_code": "kemh1", "chapter": 7, "expected_pages": [1, 7, 8, 9]}
+{"question": "How is the slope of a line defined?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["slope of a line"], "book_code": "kemh1", "chapter": 9, "expected_pages": [2, 3, 4, 9]}
+{"question": "What is the formula for the number of permutations?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["permutations"], "book_code": "kemh1", "chapter": 6, "expected_pages": [9, 10, 11, 13]}
+{"question": "What is the sum of a geometric progression?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["G.P."], "book_code": "kemh1", "chapter": 8, "expected_pages": [6, 11, 12, 13, 14]}
+{"question": "What is the standard deviation?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["standard deviation"], "book_code": "kemh1", "chapter": 13, "expected_pages": [18, 20, 30, 31]}
+{"question": "What is the modulus of a complex number?", "class": 11, "subject": "maths", "medium": "english", "anchors": ["modulus", "conjugate"], "book_code": "kemh1", "chapter": 4, "expected_pages": [6, 10, 11, 12]}

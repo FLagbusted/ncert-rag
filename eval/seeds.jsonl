@@ -22,7 +22,7 @@
 {"question": "What is a dimensional formula?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["dimensional formula"]}
 {"question": "What is Young's modulus?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["Young's modulus"]}
 {"question": "What does Bernoulli's principle state?", "class": 11, "subject": "physics", "medium": "english", "anchors": ["Bernoulli"]}
-{"question": "What is Hund's rule of maximum multiplicity?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["Hund"]}
+{"question": "What is Hund's rule of maximum multiplicity?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["Hund's rule of maximum multiplicity"]}
 {"question": "What is electronegativity?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["electronegativity"]}
 {"question": "What is Le Chatelier's principle?", "class": 11, "subject": "chemistry", "medium": "english", "anchors": ["Le Chatelier"]}
 {"question": "What are the five kingdoms proposed by Whittaker?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["Whittaker"]}
@@ -37,12 +37,12 @@
 {"question": "What is Lenz's law?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Lenz"]}
 {"question": "How does a depletion region form in a p-n junction?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["depletion region"]}
 {"question": "What is osmotic pressure?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["osmotic pressure"]}
-{"question": "How are haloalkanes classified?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["allylic"]}
+{"question": "How are haloalkanes classified?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Haloalkanes and haloarenes may be classified"]}
 {"question": "What is an SN1 reaction?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["SN1"]}
 {"question": "What is the lanthanoid contraction?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["lanthanoid contraction"]}
 {"question": "What is double fertilisation in flowering plants?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["double fertilisation"]}
 {"question": "What cells are found in a seminiferous tubule?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["seminiferous tubule"]}
-{"question": "What is PCR and what is it used for?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["Polymerase Chain Reaction"]}
+{"question": "What is PCR and what is it used for?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["PCR stands for Polymerase Chain Reaction"]}
 {"question": "What does Mendel's law of segregation say?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["Law of Segregation"]}
 {"question": "What are biodiversity hotspots?", "class": 12, "subject": "biology", "medium": "english", "anchors": ["hotspots"]}
 {"question": "What is the derivative of sin inverse x?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["sin–1 x", "derivative"], "chapter": 5}
@@ -119,7 +119,7 @@
 {"question": "What was the Green Revolution?", "class": 11, "subject": "economics", "medium": "english", "anchors": ["Green Revolution"]}
 {"question": "What are plate tectonics?", "class": 11, "subject": "geography", "medium": "english", "anchors": ["plate tectonics"]}
 {"question": "What is the Indian Standard Time meridian?", "class": 11, "subject": "geography", "medium": "english", "anchors": ["Standard Meridian"]}
-{"question": "Why was the Constitution of India needed?", "class": 11, "subject": "political-science", "medium": "english", "anchors": ["constitution"]}
+{"question": "Why was the Constitution of India needed?", "class": 11, "subject": "political-science", "medium": "english", "anchors": ["why do we need a constitution"]}
 {"question": "What is the difference between negative and positive liberty?", "class": 11, "subject": "political-science", "medium": "english", "anchors": ["liberty"], "section": "NEGATIVE AND POSITIVE LIBERTY"}
 {"question": "What is a business?", "class": 11, "subject": "business-studies", "medium": "english", "anchors": ["business"], "section": "Characteristics of Business"}
 {"question": "What is the accounting equation?", "class": 11, "subject": "accountancy", "medium": "english", "anchors": ["accounting equation"]}
@@ -158,7 +158,7 @@
 {"question": "What was the Great Bath at Mohenjodaro?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Great Bath"]}
 {"question": "Who were the Mahajanapadas?", "class": 12, "subject": "history", "medium": "english", "anchors": ["mahajanapadas"]}
 {"question": "How was the Constituent Assembly formed?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Constituent Assembly"]}
-{"question": "What was the Cold War?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["Cold War"]}
+{"question": "What was the Cold War?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["Cold War", "superpower"]}
 {"question": "What is the European Union?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["European Union"]}
 {"question": "What happened during the Emergency in 1975?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["Emergency"]}
 {"question": "What is the multiplier in macroeconomics?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["multiplier"], "section": "Multiplier Mechanism"}
@@ -188,7 +188,7 @@
 {"question": "द्विनिषेचन क्या है?", "class": 12, "subject": "biology", "medium": "hindi", "anchors": ["द्वि-निषेचन"]}
 {"question": "आव्यूह का व्युत्क्रम क्या है?", "class": 12, "subject": "maths", "medium": "hindi", "anchors": ["व्युत्क्रम"], "section": "व्युत्क्रमणीय आव्यूह"}
 {"question": "अल-बिरूनी ने जाति व्यवस्था के बारे में क्या लिखा?", "class": 12, "subject": "history", "medium": "hindi", "anchors": ["अल-बिरूनी"]}
-{"question": "शीत युद्ध क्या था?", "class": 12, "subject": "political-science", "medium": "hindi", "anchors": ["शीतयुद्ध"]}
+{"question": "शीत युद्ध क्या था?", "class": 12, "subject": "political-science", "medium": "hindi", "anchors": ["शीतयुद्ध", "महाशक्ति"]}
 {"question": "विद्यास्थानानि कति सन्ति?", "class": 12, "subject": "sanskrit", "medium": "sanskrit", "anchors": ["विद्यास्थान"]}
 {"question": "Draw the magnetic field lines around a bar magnet.", "class": 10, "subject": "science", "medium": "english", "anchors": ["bar magnet", "field lines"], "figure": "Field lines around a bar magnet"}
 {"question": "How is myopia corrected? Show with a ray diagram.", "class": 10, "subject": "science", "medium": "english", "anchors": ["myopia", "concave lens"], "figure": "correction for myopia"}

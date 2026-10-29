@@ -1,17 +1,17 @@
-{"question": "What are the five kingdoms proposed by Whittaker?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 2, "expected_pages": [2, 3, 10, 11]}
-{"question": "Why are mitochondria called the powerhouse of the cell?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 8, "expected_pages": [12, 13]}
-{"question": "What is Bowman's capsule?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 16, "expected_pages": [3, 4, 5, 10, 11]}
-{"question": "Explain the sliding filament theory of muscle contraction.", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 17, "expected_pages": [5, 6]}
-{"question": "What is binomial nomenclature?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 1, "expected_pages": [4]}
-{"question": "What are the phases of mitosis?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 10, "expected_pages": [3, 4, 7, 8]}
-{"question": "What is the Calvin cycle?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 11, "expected_pages": [13, 14]}
-{"question": "What is glycolysis?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 12, "expected_pages": [3, 4]}
-{"question": "How do enzymes act as catalysts?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 9, "expected_pages": [9, 10, 12, 13, 14, 15]}
-{"question": "What is the role of the pituitary gland?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 19, "expected_pages": [2, 3]}
-{"question": "What is tidal volume?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 14, "expected_pages": [6, 7]}
-{"question": "Draw a labelled diagram of a nephron.", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 16, "expected_pages": [3, 4, 10, 11], "expected_figure": "16.3"}
-{"question": "Draw a diagram of the human urinary system.", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 16, "expected_pages": [2, 3, 10], "expected_figure": "16.1"}
-{"question": "Draw a sectional view of a chloroplast.", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 8, "expected_pages": [14], "expected_figure": "8.8"}
-{"question": "Compare the T.S. of a dicot stem and a monocot stem.", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 6, "expected_pages": [6], "expected_figure": "6.4"}
-{"question": "What are the different types of roots?", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 5, "expected_pages": [3, 4, 5, 14, 15, 16], "expected_figure": "5.2"}
-{"question": "Draw the structure of a neuron and label its parts.", "class": 11, "subject": "biology", "medium": "english", "book_code": "kebo1", "chapter": 18, "expected_pages": [2, 3, 4, 5], "expected_figure": "18.1"}
+{"question": "What are the five kingdoms proposed by Whittaker?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["Whittaker"], "book_code": "kebo1", "chapter": 2, "expected_pages": [2, 3, 10, 11]}
+{"question": "Why are mitochondria called the powerhouse of the cell?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["power houses"], "book_code": "kebo1", "chapter": 8, "expected_pages": [12, 13]}
+{"question": "What is Bowman's capsule?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["Bowman"], "book_code": "kebo1", "chapter": 16, "expected_pages": [3, 4, 5, 10, 11]}
+{"question": "Explain the sliding filament theory of muscle contraction.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["sliding filament"], "book_code": "kebo1", "chapter": 17, "expected_pages": [5, 6]}
+{"question": "What is binomial nomenclature?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["binomial nomenclature"], "book_code": "kebo1", "chapter": 1, "expected_pages": [4]}
+{"question": "What are the phases of mitosis?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["prophase"], "book_code": "kebo1", "chapter": 10, "expected_pages": [3, 4, 7, 8]}
+{"question": "What is the Calvin cycle?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["Calvin cycle"], "book_code": "kebo1", "chapter": 11, "expected_pages": [13, 14]}
+{"question": "What is glycolysis?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["glycolysis"], "book_code": "kebo1", "chapter": 12, "expected_pages": [3, 4]}
+{"question": "How do enzymes act as catalysts?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["enzyme", "active site"], "book_code": "kebo1", "chapter": 9, "expected_pages": [9, 10, 12, 13, 14, 15]}
+{"question": "What is the role of the pituitary gland?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["pituitary"], "book_code": "kebo1", "chapter": 19, "expected_pages": [2, 3]}
+{"question": "What is tidal volume?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["tidal volume"], "book_code": "kebo1", "chapter": 14, "expected_pages": [6, 7]}
+{"question": "Draw a labelled diagram of a nephron.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["nephron", "glomerulus"], "book_code": "kebo1", "chapter": 16, "expected_pages": [3, 4, 10, 11], "expected_figure": "16.3"}
+{"question": "Draw a diagram of the human urinary system.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["ureters", "urinary bladder", "nephron"], "book_code": "kebo1", "chapter": 16, "expected_pages": [2, 3, 10], "expected_figure": "16.1"}
+{"question": "Draw a sectional view of a chloroplast.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["chloroplast", "thylakoid"], "book_code": "kebo1", "chapter": 8, "expected_pages": [14], "expected_figure": "8.8"}
+{"question": "Compare the T.S. of a dicot stem and a monocot stem.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["monocot stem"], "book_code": "kebo1", "chapter": 6, "expected_pages": [6], "expected_figure": "6.4"}
+{"question": "What are the different types of roots?", "class": 11, "subject": "biology", "medium": "english", "anchors": ["tap root", "fibrous root"], "book_code": "kebo1", "chapter": 5, "expected_pages": [3, 4, 5, 14, 15, 16], "expected_figure": "5.2"}
+{"question": "Draw the structure of a neuron and label its parts.", "class": 11, "subject": "biology", "medium": "english", "anchors": ["neuron", "axon"], "book_code": "kebo1", "chapter": 18, "expected_pages": [2, 3, 4, 5], "expected_figure": "18.1"}

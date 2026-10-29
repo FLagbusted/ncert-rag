@@ -1,6 +1,6 @@
-{"question": "What did Al-Biruni write about the caste system?", "class": 12, "subject": "history", "medium": "english", "book_code": "lehs2", "chapter": 5, "expected_pages": [10, 11]}
-{"question": "What were Harappan seals made of and used for?", "class": 12, "subject": "history", "medium": "english", "book_code": "lehs1", "chapter": 1, "expected_pages": [15, 20]}
-{"question": "Who was Ibn Battuta?", "class": 12, "subject": "history", "medium": "english", "book_code": "lehs2", "chapter": 5, "expected_pages": [5, 6, 7, 13]}
-{"question": "What was the Great Bath at Mohenjodaro?", "class": 12, "subject": "history", "medium": "english", "book_code": "lehs1", "chapter": 1, "expected_pages": [8]}
-{"question": "Who were the Mahajanapadas?", "class": 12, "subject": "history", "medium": "english", "book_code": "lehs1", "chapter": 2, "expected_pages": [2]}
-{"question": "How was the Constituent Assembly formed?", "class": 12, "subject": "history", "medium": "english", "book_code": "lehs3", "chapter": 12, "expected_pages": [3, 4, 5, 26, 27]}
+{"question": "What did Al-Biruni write about the caste system?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Al-Biruni", "caste"], "book_code": "lehs2", "chapter": 5, "expected_pages": [10, 11]}
+{"question": "What were Harappan seals made of and used for?", "class": 12, "subject": "history", "medium": "english", "anchors": ["seals"], "book_code": "lehs1", "chapter": 1, "expected_pages": [15, 20]}
+{"question": "Who was Ibn Battuta?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Ibn Battuta"], "book_code": "lehs2", "chapter": 5, "expected_pages": [5, 6, 7, 13]}
+{"question": "What was the Great Bath at Mohenjodaro?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Great Bath"], "book_code": "lehs1", "chapter": 1, "expected_pages": [8]}
+{"question": "Who were the Mahajanapadas?", "class": 12, "subject": "history", "medium": "english", "anchors": ["mahajanapadas"], "book_code": "lehs1", "chapter": 2, "expected_pages": [2]}
+{"question": "How was the Constituent Assembly formed?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Constituent Assembly"], "book_code": "lehs3", "chapter": 12, "expected_pages": [3, 4, 5, 26, 27]}

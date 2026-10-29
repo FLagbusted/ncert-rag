@@ -1,1 +1,1 @@
-{"question": "Who is M. Hamel in The Last Lesson?", "class": 12, "subject": "english", "medium": "english", "book_code": "lefl1", "chapter": 1, "expected_pages": [3, 4, 5, 6, 7, 10]}
+{"question": "Who is M. Hamel in The Last Lesson?", "class": 12, "subject": "english", "medium": "english", "anchors": ["M. Hamel"], "book_code": "lefl1", "chapter": 1, "expected_pages": [3, 4, 5, 6, 7, 10]}

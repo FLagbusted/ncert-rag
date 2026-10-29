@@ -1,5 +1,5 @@
-{"question": "What is the marginal propensity to consume?", "class": 12, "subject": "economics", "medium": "english", "book_code": "leec1", "chapter": 4, "expected_pages": [2, 3, 13]}
-{"question": "What is the multiplier in macroeconomics?", "class": 12, "subject": "economics", "medium": "english", "book_code": "leec1", "chapter": 4, "expected_pages": [10]}
-{"question": "What is a production possibility frontier?", "class": 12, "subject": "economics", "medium": "english", "book_code": "leec2", "chapter": 1, "expected_pages": [4]}
-{"question": "What is perfect competition?", "class": 12, "subject": "economics", "medium": "english", "book_code": "leec2", "chapter": 4, "expected_pages": [1, 2, 3, 4]}
-{"question": "What is the balance of payments?", "class": 12, "subject": "economics", "medium": "english", "book_code": "leec1", "chapter": 6, "expected_pages": [2, 4, 5]}
+{"question": "What is the marginal propensity to consume?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["marginal propensity to consume"], "book_code": "leec1", "chapter": 4, "expected_pages": [2, 3, 13]}
+{"question": "What is the multiplier in macroeconomics?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["multiplier"], "book_code": "leec1", "chapter": 4, "expected_pages": [10]}
+{"question": "What is a production possibility frontier?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["production possibility"], "book_code": "leec2", "chapter": 1, "expected_pages": [4]}
+{"question": "What is perfect competition?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["perfect competition"], "book_code": "leec2", "chapter": 4, "expected_pages": [1, 2, 3, 4]}
+{"question": "What is the balance of payments?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["balance of payments"], "book_code": "leec1", "chapter": 6, "expected_pages": [2, 4, 5]}

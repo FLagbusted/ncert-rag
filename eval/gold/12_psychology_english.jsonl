@@ -1,2 +1,2 @@
-{"question": "What is emotional intelligence?", "class": 12, "subject": "psychology", "medium": "english", "book_code": "lepy1", "chapter": 1, "expected_pages": [16, 17]}
-{"question": "What are psychological disorders?", "class": 12, "subject": "psychology", "medium": "english", "book_code": "lepy1", "chapter": 4, "expected_pages": [1, 2, 18, 19]}
+{"question": "What is emotional intelligence?", "class": 12, "subject": "psychology", "medium": "english", "anchors": ["emotional intelligence"], "book_code": "lepy1", "chapter": 1, "expected_pages": [16, 17]}
+{"question": "What are psychological disorders?", "class": 12, "subject": "psychology", "medium": "english", "anchors": ["psychological disorders"], "book_code": "lepy1", "chapter": 4, "expected_pages": [1, 2, 18, 19]}
