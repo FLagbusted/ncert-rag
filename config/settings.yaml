@@ -38,3 +38,9 @@ copy_guard:
   # answers may quote one definition/law/theorem statement up to this many words, in
   # quotes and cited (fair dealing for study and instruction); 0 = never quote
   max_quote_words: 40
+
+worksheet:
+  # Devanagari-capable TTF embedded in the printable worksheet. Left empty, the usual
+  # packages are looked for in turn (Noto, Lohit, Sahadeva, Kalimati, Gargi, Nirmala);
+  # set a path if the school box carries its own font.
+  font:

@@ -26,6 +26,7 @@ class FakeEngine:
 
     tenant = FakeTenant()
     classes, subjects = [10], ["science"]
+    settings: dict = {}
 
     def __init__(self):
         self.index = type("Idx", (), {"meta": [{"class": 10, "subject": "science"}]})()
@@ -118,6 +119,41 @@ def test_an_unread_body_closes_the_connection(server):
     assert r.status == 413 and r.getheader("Connection") == "close"
     assert r.will_close
     c.close()
+
+
+def _pdf(httpd, spec: dict):
+    body = json.dumps(spec).encode()
+    c = _conn(httpd)
+    c.request("POST", "/worksheet.pdf", body, {"Content-Length": str(len(body))})
+    r = c.getresponse()
+    out = (r.status, r.getheader("Content-Type"), r.getheader("Content-Disposition"), r.read())
+    c.close()
+    return out
+
+
+def test_a_worksheet_downloads_as_a_pdf_named_after_itself(server):
+    httpd, _ = server
+    status, ctype, disposition, body = _pdf(httpd, {
+        "title": "Class 10 Science: Light", "lines": 4, "answer_key": True,
+        "items": [{"question": "How does light bend?", "answer": "Towards the normal.",
+                   "citations": ["[S1] NCERT Class 10 Science, Ch. 9, p. 14"], "figures": []}]})
+    assert status == 200 and ctype == "application/pdf"
+    assert body.startswith(b"%PDF") and len(body) > 1000
+    assert "Class%2010%20Science%20Light.pdf" in disposition   # a colon is not a path here
+
+
+def test_a_worksheet_with_nothing_in_it_is_refused(server):
+    httpd, _ = server
+    assert _pdf(httpd, {"title": "Empty", "items": []})[0] == 400
+
+
+def test_a_worksheet_figure_outside_this_tenant_is_refused_before_any_file_is_opened(server):
+    """`FakeTenant.dir` raises: reaching the figure store at all would fail this test."""
+    httpd, _ = server
+    status, ctype, _, body = _pdf(httpd, {
+        "items": [{"question": "q", "answer": "a", "citations": [],
+                   "figures": [{"doc_id": "../../../etc/passwd", "number": "1"}]}]})
+    assert status == 200 and ctype == "application/pdf" and body.startswith(b"%PDF")
 
 
 def test_unknown_paths(server):

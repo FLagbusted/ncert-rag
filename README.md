@@ -110,9 +110,21 @@ Figures:
 A cold `rag ask` spends ~9 s loading the index and ~15 s loading the embedder before the
 model is asked; `serve` loads both once. Warm answers take ~5-25 s. It gives a plain web
 page for teachers plus a JSON API: `GET /health`, `POST /ask`
-`{question, class, subject, medium, chapters}` -> answer, citations and figures, and
-`GET /figure?doc=<doc_id>&number=<n>` -> PNG cropped from the PDF. Standard library only,
-so it needs nothing installed beyond the engine; keep it on the LAN, not the internet.
+`{question, class, subject, medium, chapters}` -> answer, citations and figures,
+`GET /figure?doc=<doc_id>&number=<n>` -> PNG cropped from the PDF, and
+`POST /worksheet.pdf` `{title, lines, answer_key, items: [{question, answer, citations,
+figures}]}` -> a printable PDF. Standard library only, so it needs nothing installed
+beyond the engine; keep it on the LAN, not the internet.
+
+Teachers are not asked to sign in. That is a decision (DECISIONS 37): a box that holds no
+accounts and stores no personal data stays outside the DPDP Act, and the worksheet a
+teacher is building lives in their own browser, never on the server.
+
+On the page, each answer can be added to a **worksheet**: the questions print first, each
+with the book's own figure and ruled space to write on, and the answer key starts on its
+own page so it can be kept back. Question text is editable before printing. The PDF
+embeds a Devanagari font (`worksheet.font` in `config/settings.yaml`, auto-detected
+otherwise), because Hindi has to be shaped rather than written glyph by glyph.
 
 `ask` filters: `--class`, `--subject`, `--medium`, `--chapters`. `paper` writes to
 `data/tenants/<tenant>/outputs/`. `./rag` uses `.venv`, sets `PYTHONPATH`, starts Ollama if
