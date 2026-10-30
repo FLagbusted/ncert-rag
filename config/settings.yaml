@@ -27,6 +27,10 @@ llm:
   num_ctx: 16384      # must fit all retrieved chunks; Ollama's default truncates silently
   temperature: 0.3
   think: false        # true = model reasons first: maybe better papers, ~10x slower
+  # Ollama options for the figure-reading call only (a question whose answer is printed
+  # inside the diagram). num_gpu: 0 reads it on the CPU because the Jetson CUDA build
+  # cannot encode an image on the GPU at all; drop this line on a desktop GPU box.
+  vision_options: {num_gpu: 0}
 
 copy_guard:
   # reject generated text that shares this many consecutive words with the source

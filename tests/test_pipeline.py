@@ -548,3 +548,129 @@ def test_the_retry_names_the_copied_phrases():
              "pages": [5 + i], "text": source} for i in range(2)]
     out = answer("State Ohm's law.", hits, Fixed(), 12, 40)
     assert not out["guarded"] and out["quoted"] and out["answer"].startswith("“The potential")
+
+
+def _with_a_figure(tenant):
+    """The invented chapter indexed, with one figure on its printed page 42. The figure is
+    written here rather than extracted: the synthetic PDF prints a caption but draws
+    nothing, and these tests are about what happens to a figure once it is found."""
+    ingest(tenant, SETTINGS, ALLOW, log=lambda *_: None)
+    doc_id = "ncert/class10/english/science/xxsc1_2026-27/ch06"
+    write_figures([{"doc_id": doc_id, "pdf_page": 2, "page": 42, "number": "6.3",
+                    "caption": "Lantern cell under a microscope",
+                    "caption_raw": "Lantern cell under a microscope",
+                    "bbox": [50, 50, 550, 400], "whole_page": False}],
+                  figures_path(tenant.dir("figures"), doc_id))
+    hits = Index.load(tenant.dir("index")).search(
+        "lantern cell", HashingEmbedder(), top_k=3,
+        filters={"class": 10, "subject": "science"})
+    assert 42 in hits[0]["pages"]       # the page the figure is printed on
+    return hits
+
+
+def test_the_model_reads_the_figure_when_the_text_cannot(tenant):
+    """"Draw a labelled diagram of X" is answered by the diagram's own labels, which are
+    pixels inside the figure, not text on the page: the text answer is honestly "Not
+    covered" while the figure the reader is shown holds the whole answer. A model that can
+    see is asked again with that crop attached."""
+    from ncert_rag.query import answer_with_figures
+
+    hits = _with_a_figure(tenant)
+
+    class Seeing:
+        """Text alone covers nothing; with the crop it answers and cites the page."""
+
+        supports_images = True
+
+        def __init__(self):
+            self.calls = []
+
+        def complete(self, system, user, images=None):
+            self.calls.append({"images": len(images or []), "user": user, "system": system})
+            if not images:
+                return "Not covered in the indexed books."
+            return "Label the lantern wall and the lumorin granules [S1]."
+
+    llm = Seeing()
+    out = answer_with_figures("Draw a labelled diagram of a lantern cell.", hits, llm,
+                              SETTINGS, tenant.dir("figures"), tenant.dir("sources"))
+    assert len(llm.calls) == 2 and llm.calls[0]["images"] == 0
+    assert llm.calls[1]["images"] == 1                  # the crop the reader is shown
+    assert "FIGURES (attached as images" in llm.calls[1]["user"]
+    assert "Fig. 6.3" in llm.calls[1]["user"] and "source S" in llm.calls[1]["user"]
+    assert out["read_figures"] == ["Fig. 6.3"] and out["citations"]
+    assert out["answer"].startswith("Label the lantern wall")
+    assert [f["number"] for f in out["figures"]] == ["6.3"]
+
+
+def test_a_refusal_the_figure_cannot_mend_stays_a_refusal(tenant):
+    """The second answer is kept only when it cites a page. A model that cannot see is
+    never asked twice: the text answer is the honest one."""
+    from ncert_rag.query import answer_with_figures
+
+    hits = _with_a_figure(tenant)
+
+    class Blind:
+        supports_images = False
+
+        def __init__(self):
+            self.calls = 0
+
+        def complete(self, system, user, images=None):
+            self.calls += 1
+            return "Not covered in the indexed books."
+
+    blind = Blind()
+    out = answer_with_figures("Draw a labelled diagram of a lantern cell.", hits, blind,
+                              SETTINGS, tenant.dir("figures"), tenant.dir("sources"))
+    assert blind.calls == 1 and out["read_figures"] == [] and not out["citations"]
+
+    class SeesNothingUseful(Blind):
+        supports_images = True
+
+    seeing = SeesNothingUseful()
+    out = answer_with_figures("Draw a labelled diagram of a lantern cell.", hits, seeing,
+                              SETTINGS, tenant.dir("figures"), tenant.dir("sources"))
+    assert seeing.calls == 2 and out["read_figures"] == []
+    assert out["answer"] == "Not covered in the indexed books."
+
+
+def test_images_go_to_ollama_with_the_cpu_options():
+    """The Jetson CUDA build cannot encode an image on the GPU (ggml VMM pool OOM), so the
+    figure-reading call carries num_gpu 0 and is not kept loaded afterwards."""
+    import base64
+    import json as _json
+
+    from ncert_rag.llm import OllamaLLM
+
+    llm = OllamaLLM("http://localhost:11434", "gemma4:12b", num_ctx=4096)
+    sent = {}
+
+    class Response:
+        def read(self):
+            return b'{"message": {"content": "ok"}}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=0):
+        sent.clear()
+        sent.update(_json.loads(req.data))
+        return Response()
+
+    import ncert_rag.llm as llm_mod
+    real = llm_mod.urllib.request.urlopen
+    llm_mod.urllib.request.urlopen = fake_urlopen
+    try:
+        llm.complete("system", "user", [b"\x89PNG-pretend"])
+        assert sent["options"]["num_gpu"] == 0 and sent["options"]["num_ctx"] == 4096
+        assert sent["keep_alive"] == 0
+        assert sent["messages"][1]["images"] == [base64.b64encode(b"\x89PNG-pretend").decode()]
+        llm.complete("system", "user")
+        assert "num_gpu" not in sent["options"] and "keep_alive" not in sent
+        assert "images" not in sent["messages"][1]
+    finally:
+        llm_mod.urllib.request.urlopen = real

@@ -10,8 +10,7 @@ from pathlib import Path
 
 from .config import REPO_ROOT, Tenant, load_settings, load_yaml
 from .embed import get_embedder
-from .generate import (answer, citation_label, generate_section, normalize_math, render_paper,
-                       search_query)
+from .generate import citation_label, generate_section, normalize_math, render_paper
 from .index import Index
 from .llm import get_llm
 from .ncert_import import apply_import, plan_import
@@ -19,7 +18,7 @@ from .paths import BASIS_FILE, scan_sources
 from .figures import figures_for_hits, render_figure
 from .gold import contains_anchors
 from .pipeline import build_figures, ingest, reindex
-from .query import ask as ask_question, figure_hits
+from .query import answer_with_figures, ask as ask_question
 from .serve import serve
 
 
@@ -96,12 +95,14 @@ def cmd_ask(args):
     settings, tenant, _ = _ctx(args)
     idx, emb, llm = Index.load(tenant.dir("index")), get_embedder(settings), get_llm(settings)
     out = ask_question(args.question, idx, emb, llm, settings, tenant.dir("figures"),
-                       _filters(args), args.medium)
+                       _filters(args), args.medium, tenant.dir("sources"))
     print(out["answer"])
     for c in out["citations"]:
         print(f"  - {c}")
     if out["figures"]:
-        print("The book's own figures for this question:" if not out["citations"]
+        print("Figures (" + ", ".join(out["read_figures"]) + " read by the model):"
+              if out["read_figures"] else
+              "The book's own figures for this question:" if not out["citations"]
               else "Figures:")
     for f in out["figures"]:
         h = f["hit"]
@@ -171,8 +172,6 @@ def cmd_eval(args):
     settings, tenant, _ = _ctx(args)
     idx, emb = Index.load(tenant.dir("index")), get_embedder(settings)
     llm = get_llm(settings) if args.answers else None
-    guard = settings.get("copy_guard", {})
-    max_shared, max_quote = guard.get("max_shared_words", 12), guard.get("max_quote_words", 0)
     total = hits = fig_total = fig_hits = 0
     outcomes, records, quoted = Counter(), [], 0
     shows = lambda hs, g: any(f["number"] == g["expected_figure"]
@@ -195,7 +194,8 @@ def cmd_eval(args):
                 if not fig_ok:
                     print(f"  figure miss: Fig. {g['expected_figure']} for {g['question'][:50]}")
             if llm:
-                out = answer(g["question"], res, llm, max_shared, max_quote)
+                out = answer_with_figures(g["question"], res, llm, settings,
+                                          tenant.dir("figures"), tenant.dir("sources"))
                 cited = [r for r in res if any(c.endswith(citation_label(r)) for c in out["citations"])]
                 outcome = ("guarded" if out["guarded"] else
                            "not_covered" if not out["citations"] else
@@ -206,12 +206,15 @@ def cmd_eval(args):
                 quoted += out["quoted"]
                 fig = None
                 if "expected_figure" in g:
-                    fig = shows(figure_hits(res, out["citations"]), g)
+                    # the figures the reader is shown, not a wider set the eval computes
+                    fig = any(f["number"] == g["expected_figure"] for f in out["figures"])
                     fig_total, fig_hits = fig_total + 1, fig_hits + fig
                 records.append({**g, "outcome": outcome, "quoted": out["quoted"],
-                                "answer": out["answer"],
+                                "answer": out["answer"], "read_figures": out["read_figures"],
                                 "citations": out["citations"], "figure_shown": fig})
-                print(f"  {outcome:12s} {g['question'][:60]}", flush=True)
+                print(f"  {outcome:12s} {g['question'][:60]}"
+                      + (f"  (read {', '.join(out['read_figures'])})"
+                         if out["read_figures"] else ""), flush=True)
         print(f"{Path(path).name}: hit@{args.k} {hit}/{len(gold)}")
         total, hits = total + len(gold), hits + hit
     print(f"overall hit@{args.k}: {hits}/{total} = {hits / max(1, total):.2%}")

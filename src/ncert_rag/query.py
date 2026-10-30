@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .figures import caption_overlap, figures_for_hits
+from .figures import caption_overlap, figures_for_hits, render_figure
 from .generate import answer, citation_label, normalize_math, search_query
 
 
@@ -42,24 +42,56 @@ def figure_hits(hits: list[dict], citations: list[str]) -> list[dict]:
     return cited + [h for h in hits if h["chunk_id"] not in cited_ids]
 
 
+def offer_figures(question: str, hits: list[dict], citations: list[str],
+                  figures_dir: Path) -> list[dict]:
+    """The figures to show with this answer. A figure on a page the answer cited stands on
+    that citation; one from a passage the answer did not cite has to share two content
+    words with the question, because one is nearly free: "Draw a sectional view of the
+    human heart" was illustrated with "Endocrine glands in human beings" and "The human
+    eye" on the strength of the word human."""
+    cited_ids = {h["chunk_id"] for h in cited_passages(hits, citations)}
+    return [f for f in figures_for_hits(figures_dir, figure_hits(hits, citations),
+                                        question=question)
+            if f["hit"]["chunk_id"] in cited_ids or caption_overlap(f, question) >= 2]
+
+
+def render_figures(figures: list[dict], sources_dir: Path, limit: int = 2) -> list[dict]:
+    """The same crops the reader is shown, as PNG bytes, for a model that can see them."""
+    shown = []
+    for f in figures[:limit]:
+        try:
+            shown.append({**f, "png": render_figure(sources_dir / f"{f['doc_id']}.pdf", f)})
+        except Exception:       # a missing or unreadable PDF must not cost the answer
+            continue
+    return shown
+
+
 def answer_with_figures(question: str, hits: list[dict], llm, settings: dict,
-                        figures_dir: Path | None = None) -> dict:
+                        figures_dir: Path | None = None,
+                        sources_dir: Path | None = None) -> dict:
+    """The text answer, the figures to show with it, and — when the text covers nothing and
+    the model can see — a second answer read off those figures. Six of the 218 eval
+    questions ask the reader to draw something ("Draw a sectional view of the human
+    heart"): the parts are printed only inside the diagram, so the text answer is honestly
+    "Not covered" while the figure the reader is shown holds the whole answer."""
     guard = settings.get("copy_guard", {})
-    out = answer(question, hits, llm, guard.get("max_shared_words", 12),
-                 guard.get("max_quote_words", 0))
-    figs = []
-    if figures_dir is not None:
-        cited_ids = {h["chunk_id"] for h in cited_passages(hits, out["citations"])}
-        # a figure on a page the answer cited stands on that citation; one from a passage
-        # the answer did not cite has to earn its place, or a question about stomata is
-        # illustrated with the human eye
-        figs = [f for f in figures_for_hits(figures_dir, figure_hits(hits, out["citations"]),
-                                            question=question)
-                if f["hit"]["chunk_id"] in cited_ids or caption_overlap(f, question)]
-    return {**out, "figures": figs, "hits": hits}
+    shared, quote = guard.get("max_shared_words", 12), guard.get("max_quote_words", 0)
+    out = answer(question, hits, llm, shared, quote)
+    figs = [] if figures_dir is None else offer_figures(question, hits, out["citations"],
+                                                        figures_dir)
+    read = []
+    if (figs and sources_dir is not None and not out["citations"] and not out["guarded"]
+            and getattr(llm, "supports_images", False)):
+        shown = render_figures(figs, sources_dir)
+        second = answer(question, hits, llm, shared, quote, figures=shown) if shown else out
+        if second["citations"]:     # the figure answered it; otherwise keep the honest "no"
+            out, read = second, [f"Fig. {f['number']}" for f in shown]
+            figs = offer_figures(question, hits, out["citations"], figures_dir)
+    return {**out, "figures": figs, "hits": hits, "read_figures": read}
 
 
 def ask(question: str, idx, emb, llm, settings: dict, figures_dir: Path | None = None,
-        filters: dict | None = None, medium: str | None = None) -> dict:
+        filters: dict | None = None, medium: str | None = None,
+        sources_dir: Path | None = None) -> dict:
     hits = retrieve(question, idx, emb, settings, filters, medium, llm)
-    return answer_with_figures(question, hits, llm, settings, figures_dir)
+    return answer_with_figures(question, hits, llm, settings, figures_dir, sources_dir)

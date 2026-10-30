@@ -86,10 +86,13 @@ guard cells, which swell to open the pore when water flows into them and shrink 
 ```
 
 Answers also list the book's own figures for the question: those on the cited pages first,
-then figures from the rest of the retrieved passages whose caption shares a word with the
-question. "Draw a labelled diagram of X" is answered with the parts to label and the
-figure, even when nothing is cited — the figure is the answer there. `--save-figures DIR`
-writes them as PNGs, cropped from the PDF on demand:
+then figures from the rest of the retrieved passages whose caption shares two words with
+the question. "Draw a labelled diagram of X" is answered with the parts to label and the
+figure, even when nothing is cited — the figure is the answer there. If the text alone
+covers nothing and the model can see images, the figures offered are cropped and attached
+and the question is asked once more, so the labels printed inside the diagram can be read
+and cited to the page they are printed on. `--save-figures DIR` writes the figures as
+PNGs, cropped from the PDF on demand:
 
 ```console
 Figures:
@@ -140,6 +143,7 @@ the PDF's reprint year, falling back to `--edition` (default `2026-27`).
 | `retrieval.top_k` / `rrf_k` | 6 / 60 | |
 | `llm.provider` | `ollama` | `anthropic` or `echo` (tests) |
 | `llm.num_ctx` | 16384 | must fit all retrieved chunks; Ollama truncates silently |
+| `llm.vision_options` | `{num_gpu: 0}` | Ollama options for the figure-reading call only. The Jetson CUDA build cannot run the vision encoder on the GPU at all, so the crop is read on the CPU (~150 s, paid only by a question the text cannot answer); `{}` or dropping the key uses the normal options |
 | `index.store_chunk_text` | `true` | `false` keeps only vectors + page pointers; answers cite pages without quoting |
 | `copy_guard.max_shared_words` | 12 | generated text sharing this many consecutive words with the source is regenerated, then falls back to page citations |
 | `copy_guard.max_quote_words` | 40 | an answer may repeat the book word for word in one place: one cited statement (definition, law, theorem) up to this long, found by matching the text, not by quote marks, and shown in quotes; any other copied run is guarded. Question papers never quote. 0 turns quoting off |

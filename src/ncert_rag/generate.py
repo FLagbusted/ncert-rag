@@ -24,6 +24,16 @@ QUOTE_RULE = ("If the question asks to state or define something (a definition, 
               "at most {n} words, with its source tag; explain everything else in your own "
               "words.")
 
+# Six of the 218 eval questions ask the reader to draw something whose parts are printed
+# only inside the figure ("Draw a labelled diagram of the human alimentary canal"), so the
+# text alone cannot answer them and the model honestly said "Not covered". The figure is
+# part of the page it is printed on, so what it shows is cited with that page's source tag.
+FIGURE_RULE = ("The book's own figures are attached as images, in the order listed under "
+               "FIGURES. Read the labels printed in them: a figure belongs to the source it "
+               "is listed with, so name the labelled parts, say what each one does, and cite "
+               "them with that source tag. Say nothing the sources and the figures do not "
+               "show.")
+
 PAPER_SYSTEM = (
     "You write ORIGINAL exam questions for CBSE schools from the numbered sources. "
     "Never copy sentences from the sources; test understanding and application. "
@@ -193,19 +203,38 @@ def _reword_rule(draft: str, source_text: str, max_shared_words: int,
     return REWORD_THESE.format(runs=listed, keep=KEEP_ONE if keep_first else KEEP_NONE)
 
 
+def figure_block(figures: list[dict], by_tag: dict) -> str:
+    """The FIGURES list that tells the model which attached image is which, and which
+    source each one belongs to (so a part read off a diagram is still cited to a page)."""
+    lines = []
+    for i, f in enumerate(figures, 1):
+        tag = next((t for t, h in by_tag.items() if h["chunk_id"] == f["hit"]["chunk_id"]), None)
+        lines.append(f"  Image {i}: Fig. {f['number']} “{f['caption']}”, printed on "
+                     f"p. {f['page']}" + (f" of source {tag}." if tag else "."))
+    return "FIGURES (attached as images, in this order):\n" + "\n".join(lines)
+
+
 def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
-           max_quote_words: int = 0) -> dict:
+           max_quote_words: int = 0, figures: list[dict] | None = None) -> dict:
     """An answer may repeat the book word for word in one place only: one statement of at
     most max_quote_words words, cited; it is shown in quotes. Any other run of
-    max_shared_words or more is copying: one rewrite, then page pointers instead."""
+    max_shared_words or more is copying: one rewrite, then page pointers instead.
+
+    `figures`: figures from `figures_for_hits` carrying a `png`, attached as images for a
+    model that can see them. Their labels are the only answer to a "draw this" question."""
     if not hits:
         return {"answer": "Not covered in the indexed books.", "citations": [], "guarded": False,
                 "quoted": False}
     by_tag = source_tags(hits)
     labels_all = [citation_label(h) for h in hits[:3]]
     source_text = " ".join(h.get("text", "") for h in hits)
-    prompt = f"SOURCES:\n{format_sources(hits)}\n\nQUESTION: {question}"
-    system = ANSWER_SYSTEM + (" " + QUOTE_RULE.format(n=max_quote_words) if max_quote_words else "")
+    figures = [f for f in (figures or []) if f.get("png")]
+    prompt = (f"SOURCES:\n{format_sources(hits)}\n\n"
+              + (figure_block(figures, by_tag) + "\n\n" if figures else "")
+              + f"QUESTION: {question}")
+    system = (ANSWER_SYSTEM
+              + (" " + QUOTE_RULE.format(n=max_quote_words) if max_quote_words else "")
+              + (" " + FIGURE_RULE if figures else ""))
 
     def check(text: str) -> tuple[bool, tuple[int, int] | None]:
         """(copies, the one allowed quote's span)"""
@@ -219,7 +248,10 @@ def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
         return True, None
 
     # joiners would shift the word offsets of the quote
-    complete = lambda rules: llm.complete(rules, prompt).replace("\u200d", "").replace("\u200c", "")
+    pngs = [f["png"] for f in figures]
+    complete = lambda rules: (llm.complete(rules, prompt, pngs) if pngs
+                              else llm.complete(rules, prompt)
+                              ).replace("\u200d", "").replace("\u200c", "")
     text = complete(system)
     copied, quote = check(text)
     if copied:

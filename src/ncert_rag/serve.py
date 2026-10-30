@@ -96,7 +96,8 @@ $("f").onsubmit = async e => {
       fig.append(img, cap); out.append(fig);
     }
     const t = document.createElement("div"); t.className = "took";
-    t.textContent = d.took_ms + " ms";
+    t.textContent = (d.read_figures && d.read_figures.length
+                     ? "Read from " + d.read_figures.join(", ") + " \u2014 " : "") + d.took_ms + " ms";
     out.append(t);
   } catch (err) {
     $("out").textContent = "Error: " + err.message;
@@ -127,7 +128,7 @@ class Engine:
             hits = retrieve(question, self.index, self.embedder, self.settings,
                             filters, medium, self.llm)
         return answer_with_figures(question, hits, self.llm, self.settings,
-                                   self.tenant.dir("figures"))
+                                   self.tenant.dir("figures"), self.tenant.dir("sources"))
 
 
 def _figure_payload(fig: dict) -> dict:
@@ -206,6 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             out = self.engine.ask(question, filters, body.get("medium"))
             self._json(200, {"answer": out["answer"], "citations": out["citations"],
                              "guarded": out["guarded"], "quoted": out["quoted"],
+                             "read_figures": out["read_figures"],
                              "figures": [_figure_payload(f) for f in out["figures"]],
                              "took_ms": int((time.time() - t0) * 1000)})
         except json.JSONDecodeError:
