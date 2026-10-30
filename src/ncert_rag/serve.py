@@ -3,12 +3,24 @@ once instead of per question: a cold `rag ask` spends ~9 s loading the index and
 loading the embedder before the model is even asked.
 
 Standard library only — a school box needs nothing installed beyond the engine itself.
-There is no authentication: it binds to localhost unless --host says otherwise, and it is
-meant for a staffroom LAN, never the open internet.
+
+Teachers are not asked to sign in, and that is a decision rather than an omission (DECISIONS
+37): holding no accounts and storing no personal data is what keeps a school box outside the
+DPDP Act altogether, and it is where every comparable offline school box (RACHEL,
+Internet-in-a-Box, SolarSPELL) landed. It binds to localhost unless --host says otherwise,
+and it is meant for a staffroom LAN, never the open internet — plain HTTP on a LAN address
+is readable by anything on the segment.
+
+An open service still has to survive a careless or hostile client, and
+`BaseHTTPRequestHandler` survives none of it unaided: it never reads a request body, so
+`rfile.read(Content-Length)` reads whatever the client claims; its `timeout` is None, so one
+silent socket holds a thread for ever; and it starts a thread per connection without limit.
+The three limits below are all there is between that and the box.
 """
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from functools import partial
@@ -23,6 +35,11 @@ from .index import Index
 from .llm import get_llm
 from .paths import parse_source_path
 from .query import answer_with_figures, retrieve
+
+MAX_BODY = 64 * 1024      # a question is a few hundred bytes; this leaves room for a hundred
+IDLE_TIMEOUT = 15         # seconds a connection may sit silent before its thread is taken back
+MAX_CONNECTIONS = 128     # one thread each, and a browser opens about six for the page's figures
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")   # log sanitising arrived in 3.12; this box runs 3.10
 
 PAGE = """<!doctype html>
 <html lang="en"><meta charset="utf-8">
@@ -142,24 +159,56 @@ def _figure_payload(fig: dict) -> dict:
 class Handler(BaseHTTPRequestHandler):
     server_version = "ncert-rag"
     protocol_version = "HTTP/1.1"
+    timeout = IDLE_TIMEOUT          # StreamRequestHandler leaves this None
 
     def __init__(self, engine: Engine, *a, **kw):
         self.engine = engine
         super().__init__(*a, **kw)
 
     def log_message(self, fmt, *args):      # one line a request, not three
-        print(f"  {self.address_string()} {fmt % args}", flush=True)
+        # the request line reaches here verbatim, so a client could otherwise write its own
+        # log lines with a newline in a URL
+        print(f"  {self.address_string()} {_CONTROL.sub('?', fmt % args)}", flush=True)
 
     def _send(self, code: int, body: bytes, ctype: str) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        if self.close_connection:       # HTTP/1.1 keeps the socket open unless we say otherwise
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
 
     def _json(self, code: int, payload: dict) -> None:
         self._send(code, json.dumps(payload, ensure_ascii=False).encode(),
                    "application/json; charset=utf-8")
+
+    def _refuse(self, code: int, message: str) -> None:
+        """Answer without having read the body, so the connection cannot be reused:
+        the bytes still in the socket would be read as the next request."""
+        self.close_connection = True
+        self._json(code, {"error": message})
+
+    def _body(self) -> bytes | None:
+        """The POST body, or None once the request has been answered."""
+        if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+            self._refuse(501, "chunked request bodies are not supported")
+            return None
+        try:
+            length = int(self.headers.get("Content-Length"))
+            if length < 0:
+                raise ValueError(length)
+        except (TypeError, ValueError):
+            self._refuse(411, "Content-Length is required")
+            return None
+        if length > MAX_BODY:
+            self._refuse(413, f"the body may be at most {MAX_BODY} bytes")
+            return None
+        body = self.rfile.read(length)
+        if len(body) < length:          # the client went away mid-body
+            self.close_connection = True
+            return None
+        return body
 
     def do_GET(self):
         url = urlparse(self.path)
@@ -193,10 +242,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if urlparse(self.path).path != "/ask":
-            return self._json(404, {"error": "not found"})
+            return self._refuse(404, "not found")
+        raw = self._body()
+        if raw is None:
+            return
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(raw or b"{}")
             question = (body.get("question") or "").strip()
             if not question:
                 return self._json(400, {"error": "question is required"})
@@ -216,11 +267,44 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": f"{type(e).__name__}: {e}"})
 
 
+class Server(ThreadingHTTPServer):
+    """A ceiling on live connections. `timeout` bounds how long each silent one lasts, but
+    without a ceiling a client that opens sockets and says nothing still gets a thread each."""
+
+    daemon_threads = True
+    request_queue_size = 64
+    max_connections = MAX_CONNECTIONS
+
+    def __init__(self, *a, **kw):
+        self._slots = threading.BoundedSemaphore(self.max_connections)
+        super().__init__(*a, **kw)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            try:
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\n"
+                                b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+            except OSError:
+                pass
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except Exception:               # the thread never started, so nothing will release
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
 def serve(tenant: Tenant, settings: dict, host: str = "127.0.0.1", port: int = 8000,
           log=print) -> None:
     log(f"  loading the index and models for tenant {tenant.name}...")
     engine = Engine(tenant, settings)
-    httpd = ThreadingHTTPServer((host, port), partial(Handler, engine))
+    httpd = Server((host, port), partial(Handler, engine))
     log(f"  {len(engine.index.meta)} chunks ready - http://{host}:{httpd.server_port}")
     try:
         httpd.serve_forever()

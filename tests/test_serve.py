@@ -1,0 +1,160 @@
+"""The HTTP layer on its own: no index, no embedder, no model.
+
+These are the limits an open LAN service needs and `BaseHTTPRequestHandler` does not have.
+"""
+from __future__ import annotations
+
+import http.client
+import json
+import threading
+from functools import partial
+
+import pytest
+
+from ncert_rag.serve import MAX_BODY, Handler, Server, _CONTROL
+
+
+class FakeTenant:
+    name = "test"
+
+    def dir(self, kind):
+        raise AssertionError(f"the HTTP tests must not touch {kind}")
+
+
+class FakeEngine:
+    """Everything the handler reads off an Engine, and nothing that needs a GPU."""
+
+    tenant = FakeTenant()
+    classes, subjects = [10], ["science"]
+
+    def __init__(self):
+        self.index = type("Idx", (), {"meta": [{"class": 10, "subject": "science"}]})()
+        self.asked = []
+
+    def ask(self, question, filters, medium):
+        self.asked.append(question)
+        return {"answer": "Light bends.", "citations": ["Class 10 Science, Ch. 10, p. 1"],
+                "guarded": False, "quoted": 0, "read_figures": [], "figures": []}
+
+
+@pytest.fixture
+def server():
+    engine = FakeEngine()
+    httpd = Server(("127.0.0.1", 0), partial(Handler, engine))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield httpd, engine
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def _conn(httpd):
+    return http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=10)
+
+
+def _post(httpd, body: bytes, headers: dict | None = None, path: str = "/ask"):
+    """A POST whose headers may lie about the body, which http.client would not allow."""
+    c = _conn(httpd)
+    c.putrequest("POST", path, skip_accept_encoding=True)
+    for k, v in (headers if headers is not None else {"Content-Length": str(len(body))}).items():
+        c.putheader(k, v)
+    c.endheaders()
+    if body:
+        c.send(body)
+    r = c.getresponse()
+    out = (r.status, json.loads(r.read() or b"{}"))
+    c.close()
+    return out
+
+
+def test_page_and_health(server):
+    httpd, _ = server
+    c = _conn(httpd)
+    c.request("GET", "/")
+    r = c.getresponse()
+    assert r.status == 200 and r.getheader("Content-Type").startswith("text/html")
+    assert b"<form id=\"f\">" in r.read()
+    c.request("GET", "/health")
+    health = json.loads(c.getresponse().read())
+    assert health == {"status": "ok", "tenant": "test", "chunks": 1,
+                      "classes": [10], "subjects": ["science"]}
+    c.close()
+
+
+def test_ask_answers_and_rejects_an_empty_question(server):
+    httpd, engine = server
+    status, out = _post(httpd, json.dumps({"question": "How does light bend?"}).encode())
+    assert status == 200 and out["answer"] == "Light bends."
+    assert out["citations"] == ["Class 10 Science, Ch. 10, p. 1"] and out["took_ms"] >= 0
+    assert engine.asked == ["How does light bend?"]
+    assert _post(httpd, b'{"question": "  "}')[0] == 400
+    assert _post(httpd, b'{"question": ')[0] == 400          # not JSON
+
+
+def test_a_lying_content_length_cannot_allocate_the_box(server):
+    """`rfile.read(Content-Length)` would otherwise believe a 4 GB claim."""
+    httpd, engine = server
+    status, out = _post(httpd, b'{"question": "hi"}',
+                        {"Content-Length": str(4 * 1024 ** 3), "Content-Type": "application/json"})
+    assert status == 413 and str(MAX_BODY) in out["error"]
+    assert engine.asked == []
+
+
+def test_a_body_without_a_length_or_in_chunks_is_refused_not_guessed(server):
+    httpd, _ = server
+    assert _post(httpd, b"", {})[0] == 411
+    assert _post(httpd, b"", {"Content-Length": "-1"})[0] == 411
+    assert _post(httpd, b"", {"Content-Length": "lots"})[0] == 411
+    assert _post(httpd, b"", {"Transfer-Encoding": "chunked"})[0] == 501
+
+
+def test_an_unread_body_closes_the_connection(server):
+    """A refusal leaves the body in the socket, where it would be read as the next request."""
+    httpd, _ = server
+    c = _conn(httpd)
+    c.putrequest("POST", "/ask", skip_accept_encoding=True)
+    c.putheader("Content-Length", str(MAX_BODY + 1))
+    c.endheaders()
+    r = c.getresponse()
+    assert r.status == 413 and r.getheader("Connection") == "close"
+    assert r.will_close
+    c.close()
+
+
+def test_unknown_paths(server):
+    httpd, _ = server
+    c = _conn(httpd)
+    c.request("GET", "/secrets")
+    assert c.getresponse().status == 404
+    c.close()
+    assert _post(httpd, b"{}", path="/admin")[0] == 404
+
+
+def test_connections_beyond_the_ceiling_are_turned_away_not_queued(server):
+    """A keep-alive connection holds its thread between requests, so an unbounded server
+    hands out a thread per socket to anyone who opens them."""
+    engine = FakeEngine()
+    one = type("One", (Server,), {"max_connections": 1})(("127.0.0.1", 0), partial(Handler, engine))
+    threading.Thread(target=one.serve_forever, daemon=True).start()
+    try:
+        held = _conn(one)
+        held.request("POST", "/ask", b'{"question": "hi"}',
+                     {"Content-Type": "application/json"})
+        assert held.getresponse().status == 200      # the slot is now held by that thread
+        turned_away = _conn(one)
+        turned_away.request("GET", "/health")
+        r = turned_away.getresponse()
+        assert r.status == 503 and r.will_close
+        turned_away.close()
+        held.close()
+    finally:
+        one.shutdown()
+        one.server_close()
+
+
+def test_a_question_cannot_write_its_own_log_line(server):
+    assert _CONTROL.sub("?", 'GET /x\r\n  1.2.3.4 "GET / HTTP/1.1" 200') == (
+        'GET /x??  1.2.3.4 "GET / HTTP/1.1" 200')
+
+
+def test_the_handler_does_not_wait_for_ever(server):
+    assert Handler.timeout == 15 and Handler.protocol_version == "HTTP/1.1"
