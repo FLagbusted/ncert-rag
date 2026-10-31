@@ -8,7 +8,8 @@ from .embed import _TOKEN as _WORD, tokenize
 
 ANSWER_SYSTEM = (
     "You help CBSE teachers and students. Answer ONLY from the numbered sources. "
-    "If the question asks for a drawing or a labelled diagram, do not refuse: name the "
+    "If the question asks for a drawing or a labelled diagram — in Hindi चित्र बनाइए, "
+    "नामांकित चित्र, आरेख खींचिए — do not refuse: name the "
     "parts to label and what each one does, from the sources; the book's own figure is "
     "shown to the reader separately. "
     "Write in your own words; do not copy sentences. After each claim add the source tag in "
@@ -33,6 +34,22 @@ FIGURE_RULE = ("The book's own figures are attached as images, in the order list
                "is listed with, so name the labelled parts, say what each one does, and cite "
                "them with that source tag. Say nothing the sources and the figures do not "
                "show.")
+
+# What a teacher came to do, rather than a question they had to phrase themselves. These
+# shape the ANSWER only and never the search query: "explain this simply for class 8" in a
+# query sends BM25 after the words simply and class, and the lesson is retrieved worse than
+# if the teacher had typed nothing at all.
+TASK_RULES = {
+    "explain": ("Explain it step by step in plain language a school student can follow: what "
+                "it is first, then how it works, then one example from the sources."),
+    "simplify": ("Say it in the simplest words you can, in short sentences, as if to a "
+                 "younger class. Keep every fact and every source tag."),
+    "points": ("Answer as a numbered list of short key points, one fact per line, each with "
+               "its source tag — the shape a teacher copies onto a blackboard."),
+    "questions": ("Write four exam-pattern questions on this topic from the sources — a mix "
+                  "of one-mark and three-mark — each followed by its model answer and its "
+                  "source tag. Set questions that test understanding, never copied sentences."),
+}
 
 PAPER_SYSTEM = (
     "You write ORIGINAL exam questions for CBSE schools from the numbered sources. "
@@ -215,13 +232,17 @@ def figure_block(figures: list[dict], by_tag: dict) -> str:
 
 
 def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
-           max_quote_words: int = 0, figures: list[dict] | None = None) -> dict:
+           max_quote_words: int = 0, figures: list[dict] | None = None,
+           task: str | None = None) -> dict:
     """An answer may repeat the book word for word in one place only: one statement of at
     most max_quote_words words, cited; it is shown in quotes. Any other run of
     max_shared_words or more is copying: one rewrite, then page pointers instead.
 
     `figures`: figures from `figures_for_hits` carrying a `png`, attached as images for a
-    model that can see them. Their labels are the only answer to a "draw this" question."""
+    model that can see them. Their labels are the only answer to a "draw this" question.
+
+    `task`: a key of TASK_RULES — what the teacher pressed rather than typed. It changes
+    the shape of the answer, never which passages were retrieved."""
     if not hits:
         return {"answer": "Not covered in the indexed books.", "citations": [], "guarded": False,
                 "quoted": False}
@@ -234,7 +255,8 @@ def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
               + f"QUESTION: {question}")
     system = (ANSWER_SYSTEM
               + (" " + QUOTE_RULE.format(n=max_quote_words) if max_quote_words else "")
-              + (" " + FIGURE_RULE if figures else ""))
+              + (" " + FIGURE_RULE if figures else "")
+              + (" " + TASK_RULES[task] if task in TASK_RULES else ""))
 
     def check(text: str) -> tuple[bool, tuple[int, int] | None]:
         """(copies, the one allowed quote's span)"""

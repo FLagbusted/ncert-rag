@@ -11,7 +11,7 @@ from functools import partial
 
 import pytest
 
-from ncert_rag.serve import MAX_BODY, Handler, Server, _CONTROL
+from ncert_rag.serve import (FLAGS_MAX_BYTES, MAX_BODY, Handler, Server, _CONTROL)
 
 
 class FakeTenant:
@@ -30,12 +30,19 @@ class FakeEngine:
 
     def __init__(self):
         self.index = type("Idx", (), {"meta": [{"class": 10, "subject": "science"}]})()
-        self.asked = []
+        self.asked, self.tasks, self.filters = [], [], []
 
-    def ask(self, question, filters, medium):
+    def ask(self, question, filters, medium, task=None):
         self.asked.append(question)
+        self.tasks.append(task)
+        self.filters.append(filters)
         return {"answer": "Light bends.", "citations": ["Class 10 Science, Ch. 10, p. 1"],
-                "guarded": False, "quoted": 0, "read_figures": [], "figures": []}
+                "guarded": False, "quoted": 0, "read_figures": [], "figures": [],
+                "hits": []}
+
+    def chapters(self, cls, subject, medium):
+        self.last_chapters = (cls, subject, medium)
+        return [{"book_code": "jesc1", "chapter": 10}]
 
 
 @pytest.fixture
@@ -194,3 +201,92 @@ def test_a_question_cannot_write_its_own_log_line(server):
 
 def test_the_handler_does_not_wait_for_ever(server):
     assert Handler.timeout == 15 and Handler.protocol_version == "HTTP/1.1"
+
+
+class FlagTenant(FakeTenant):
+    """Only the logs directory, so a flag test cannot touch an index or a PDF."""
+
+    def __init__(self, logs):
+        self._logs = logs
+
+    def dir(self, kind):
+        if kind == "logs":
+            return self._logs
+        raise AssertionError(f"the flag tests must not touch {kind}")
+
+
+@pytest.fixture
+def flag_server(tmp_path):
+    engine = FakeEngine()
+    engine.tenant = FlagTenant(tmp_path / "logs")
+    httpd = Server(("127.0.0.1", 0), partial(Handler, engine))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield httpd, tmp_path / "logs" / "flagged.jsonl"
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_chapters_come_from_the_index(server):
+    httpd, engine = server
+    c = _conn(httpd)
+    c.request("GET", "/chapters?class=10&subject=science&medium=english")
+    r = c.getresponse()
+    assert r.status == 200
+    assert json.loads(r.read()) == {"chapters": [{"book_code": "jesc1", "chapter": 10}]}
+    assert engine.last_chapters == (10, "science", "english")
+    c.request("GET", "/chapters?class=ten")      # a class is a number or it is nothing
+    assert c.getresponse().status == 400
+    c.close()
+
+
+def test_page_holds_the_doc_id_to_the_naming_convention(server):
+    httpd, _ = server
+    c = _conn(httpd)
+    for query in ("doc=../../../etc/passwd&page=1", "doc=&page=1",
+                  "doc=ncert/class10/english/science/jesc1_2026-27/ch10&page=notanumber"):
+        c.request("GET", "/page?" + query)
+        r = c.getresponse()
+        assert r.status == 400, query
+        r.read()
+    c.close()
+
+
+def test_an_unknown_task_is_dropped_and_a_known_one_is_passed_on(server):
+    httpd, engine = server
+    for sent, expected in ((None, None), ("explain", "explain"), ("simplify", "simplify"),
+                           ("../../etc/passwd", None), ("", None), (123, None)):
+        status, out = _post(httpd, json.dumps({"question": "q", "task": sent}).encode())
+        assert status == 200 and out["task"] == expected, sent
+    assert engine.tasks == [None, "explain", "simplify", None, None, None]
+
+
+def test_the_chapter_filter_reaches_the_engine(server):
+    httpd, engine = server
+    _post(httpd, json.dumps({"question": "q", "class": 10, "chapters": [10]}).encode())
+    assert engine.filters[-1]["chapter"] == [10]
+    _post(httpd, json.dumps({"question": "q", "class": 10}).encode())
+    assert "chapter" not in engine.filters[-1]
+
+
+def test_a_flagged_answer_is_recorded_without_anything_about_who_sent_it(flag_server):
+    httpd, path = flag_server
+    status, out = _post(httpd, json.dumps({
+        "question": "What is refraction?", "answer": "Light bends.",
+        "citations": ["Class 10 Science, Ch. 10, p. 1"], "task": "explain",
+        "note": "wrong page\r\nsecond line"}).encode(), path="/flag")
+    assert status == 200 and out == {"status": "recorded"}
+    record = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+    assert record["question"] == "What is refraction?"
+    assert record["answer"] == "Light bends." and record["task"] == "explain"
+    assert not _CONTROL.search(record["note"])        # one report is one line in the log
+    assert set(record) == {"at", "question", "answer", "citations", "task", "note"}
+    assert _post(httpd, b'{"note": "no question"}', path="/flag")[0] == 400
+
+
+def test_the_flag_log_stops_growing_at_its_cap(flag_server):
+    httpd, path = flag_server
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * FLAGS_MAX_BYTES)
+    status, out = _post(httpd, json.dumps({"question": "q"}).encode(), path="/flag")
+    assert status == 507 and "full" in out["error"]
+    assert path.stat().st_size == FLAGS_MAX_BYTES     # nothing was appended

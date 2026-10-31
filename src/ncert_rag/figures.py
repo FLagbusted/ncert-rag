@@ -333,3 +333,15 @@ def render_figure(pdf_path: Path, fig: dict, zoom: float = 2.0) -> bytes:
         page = pdf[fig["pdf_page"] - 1]
         clip = page.rect if fig.get("whole_page") else pymupdf.Rect(fig["bbox"])
         return page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip).tobytes("png")
+
+
+def render_page(pdf_path: Path, pdf_page: int, zoom: float = 1.5) -> bytes:
+    """PNG of one whole page, for a teacher checking an answer against the printed book.
+    A citation is only worth as much as the page behind it is easy to reach, and a figure
+    crop is not enough: the claim being checked is usually in the prose around it."""
+    import pymupdf
+
+    with pymupdf.open(pdf_path) as pdf:
+        if not 1 <= pdf_page <= pdf.page_count:
+            raise ValueError(f"page {pdf_page} is outside this chapter")
+        return pdf[pdf_page - 1].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).tobytes("png")

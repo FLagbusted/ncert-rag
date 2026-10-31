@@ -23,6 +23,7 @@ import json
 import re
 import threading
 import time
+from datetime import datetime, timezone
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,17 +31,26 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from .config import Tenant
 from .embed import get_embedder
-from .figures import load_figures, render_figure
+from .extract import pdf_page_for
+from .figures import load_figures, render_figure, render_page
+from .generate import TASK_RULES, citation_label
 from .index import Index
 from .llm import get_llm
 from .paths import parse_source_path
-from .query import answer_with_figures, retrieve
+from .query import answer_with_figures, cited_passages, retrieve
 from .worksheet import build as build_worksheet
 
 MAX_BODY = 64 * 1024      # a question is a few hundred bytes; this leaves room for a hundred
 IDLE_TIMEOUT = 15         # seconds a connection may sit silent before its thread is taken back
 MAX_CONNECTIONS = 128     # one thread each, and a browser opens about six for the page's figures
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")   # log sanitising arrived in 3.12; this box runs 3.10
+
+# A flagged answer is the only thing a teacher writes to this box, and the box has no
+# accounts, so the file holds the question and the answer and nothing about who sent it.
+# Both caps exist because the endpoint is unauthenticated on a LAN: without them a loop
+# fills a school box's remaining disk, which is the one failure that takes the index with it.
+FLAG_NOTE_MAX = 500
+FLAGS_MAX_BYTES = 4 * 1024 * 1024
 
 PAGE = """<!doctype html>
 <html lang="en"><meta charset="utf-8">
@@ -90,18 +100,58 @@ PAGE = """<!doctype html>
  .chip { font-size:.78rem; color:var(--mut); border:1px solid var(--line); border-radius:999px;
          padding:3px 9px }
  .ans { color:var(--mut); font-size:.85rem; margin-top:6px; white-space:pre-wrap }
+ /* The citation is the product: a teacher who cannot reach the page cannot use the answer
+    in front of a class, so the sources sit above the text and carry the page buttons. */
+ .src { border:1px solid var(--accent); border-left-width:4px; border-radius:6px;
+        padding:10px 12px; margin-bottom:6px }
+ .src .lbl { font-weight:600; font-size:.92rem }
+ .src .row { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; align-items:center }
+ .src button { font:inherit; font-size:.82rem; padding:3px 10px; cursor:pointer;
+               border:1px solid var(--line); border-radius:999px; background:none;
+               color:var(--accent); font-weight:600 }
+ .src button:hover { border-color:var(--accent) }
+ .src button[aria-pressed=true] { background:var(--accent); color:#fff; border-color:var(--accent) }
+ /* The page is opened to be read, so it keeps its full size and scrolls inside its own
+    box: left to grow, one page pushes the answer and the figures off the screen. */
+ .pagebox { margin-top:10px; max-height:72vh; overflow:auto }
+ .pagebox img { max-width:100%; border:1px solid var(--line); border-radius:4px; background:#fff }
+ .verify { font-size:.85rem; color:var(--mut); margin:10px 0 16px; padding-left:10px;
+           border-left:3px solid var(--line) }
+ .tasks { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px }
+ .tasks button { flex:0 0 auto; width:auto; grid-column:auto; background:none;
+                 color:var(--accent); border:1px solid var(--line); font-weight:600;
+                 padding:7px 12px; font-size:.88rem }
+ .tasks button:hover { border-color:var(--accent) }
+ .ctx { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+ .ctx select { flex:1 1 7rem }
+ .ctx .note { font-size:.78rem; color:var(--mut); flex:1 1 100% }
+ .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; align-items:center }
+ .acts button { width:auto; grid-column:auto }
+ #flagnote { font:inherit; padding:7px; border:1px solid var(--line); border-radius:6px;
+             background:var(--bg); color:var(--fg); flex:1 1 16rem }
+ .said { font-size:.85rem; color:var(--mut) }
 </style>
 <div class="bar">
   <h1>NCERT answers <span style="font-weight:400;color:var(--mut)">— cited to book, chapter and page</span></h1>
   <button type="button" class="plain" id="toggle">Worksheet (0)</button>
 </div>
 <form id="f">
+  <div class="ctx">
+    <select id="cls"><option value="">Any class</option></select>
+    <select id="subject"><option value="">Any subject</option></select>
+    <select id="medium"><option value="">Any medium</option>
+      <option>english</option><option>hindi</option><option>sanskrit</option></select>
+    <select id="chapter"><option value="">Any chapter</option></select>
+    <span class="note" id="ctxnote">The lesson is remembered on this device — set it once a period.</span>
+  </div>
   <textarea id="q" placeholder="Ask a question, or: Draw a labelled diagram of the human eye" required></textarea>
-  <select id="cls"><option value="">Any class</option></select>
-  <select id="subject"><option value="">Any subject</option></select>
-  <select id="medium"><option value="">Any medium</option>
-    <option>english</option><option>hindi</option><option>sanskrit</option></select>
   <button id="go">Ask</button>
+  <div class="tasks">
+    <button type="button" data-task="explain">Explain</button>
+    <button type="button" data-task="simplify">Simplify</button>
+    <button type="button" data-task="points">Key points</button>
+    <button type="button" data-task="questions">Board questions</button>
+  </div>
 </form>
 <div id="out"></div>
 <section id="ws" hidden>
@@ -122,28 +172,112 @@ PAGE = """<!doctype html>
 </section>
 <script>
 const $ = id => document.getElementById(id);
+
+/* The lesson the teacher is on, kept on this device. Retyping the class and the subject
+   for every question was ranked above every security concern as the thing that makes a
+   teacher stop using a tool like this, and the server still learns nothing about them. */
+const CTX = "ncert-context";
+let ctx = {};
+try { ctx = JSON.parse(localStorage.getItem(CTX) || "{}"); } catch (e) { ctx = {}; }
+const saveCtx = () => { try { localStorage.setItem(CTX, JSON.stringify(ctx)); } catch (e) {} };
+
 fetch("health").then(r => r.json()).then(h => {
   for (const c of h.classes) $("cls").add(new Option("Class " + c, c));
   for (const s of h.subjects) $("subject").add(new Option(s, s));
+  for (const k of ["cls", "subject", "medium"]) if (ctx[k]) $(k).value = ctx[k];
+  loadChapters();
 });
-$("f").onsubmit = async e => {
-  e.preventDefault();
-  $("go").disabled = true; $("go").textContent = "Reading the books…"; $("out").textContent = "";
+
+for (const k of ["cls", "subject", "medium"]) {
+  $(k).onchange = () => { ctx[k] = $(k).value; ctx.chapter = ""; saveCtx(); loadChapters(); };
+}
+$("chapter").onchange = () => { ctx.chapter = $("chapter").value; saveCtx(); };
+
+/* Chapters come from the index, so one that was never ingested is never offered.
+   Picking a class and then a subject starts two of these a moment apart, and both clear
+   the list and then append to it: without the sequence number the slower reply wins and
+   the teacher is offered the chapters of the lesson they just moved off. */
+let chapterSeq = 0;
+async function loadChapters() {
+  const sel = $("chapter"), mine = ++chapterSeq;
+  sel.textContent = ""; sel.add(new Option("Any chapter", ""));
+  if (!$("cls").value || !$("subject").value) { sel.disabled = true; return; }
+  sel.disabled = false;
+  const p = new URLSearchParams({ class: $("cls").value, subject: $("subject").value });
+  if ($("medium").value) p.set("medium", $("medium").value);
+  try {
+    const d = await (await fetch("chapters?" + p)).json();
+    if (mine !== chapterSeq) return;      // a newer lesson was chosen while this was away
+    for (const c of d.chapters || [])
+      sel.add(new Option("Ch. " + c.chapter + " (" + c.book_code + ")", c.chapter));
+    if (ctx.chapter) sel.value = ctx.chapter;
+  } catch (e) { /* the lesson picker is a convenience; asking works without it */ }
+}
+
+/* The citation, with the page behind it one press away. */
+function sourceCard(s, out) {
+  const box = document.createElement("div"); box.className = "src";
+  const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = s.label;
+  const row = document.createElement("div"); row.className = "row";
+  const shown = document.createElement("div"); shown.className = "pagebox";
+  for (const p of s.pages || []) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = "See page " + p;
+    b.setAttribute("aria-pressed", "false");
+    b.onclick = () => {
+      const was = b.getAttribute("aria-pressed") === "true";
+      for (const other of row.querySelectorAll("button"))
+        other.setAttribute("aria-pressed", "false");
+      shown.textContent = "";
+      if (was) return;                      // pressing it again puts the page away
+      b.setAttribute("aria-pressed", "true");
+      const img = document.createElement("img");
+      img.loading = "lazy"; img.alt = "Page " + p + " of " + s.label;
+      img.src = "page?doc=" + encodeURIComponent(s.doc_id) + "&page=" + encodeURIComponent(p);
+      img.onerror = () => { shown.textContent = "That page could not be opened."; };
+      shown.append(img);
+    };
+    row.append(b);
+  }
+  box.append(lbl, row, shown); out.append(box);
+}
+
+let busy = false;
+async function run(task) {
+  if (busy) return;
+  busy = true;
+  $("go").disabled = true; $("go").textContent = "Reading the books…";
+  $("out").textContent = "";
   try {
     const body = { question: $("q").value, medium: $("medium").value || null,
                    subject: $("subject").value || null,
-                   class: $("cls").value ? Number($("cls").value) : null };
+                   class: $("cls").value ? Number($("cls").value) : null,
+                   chapters: $("chapter").value ? [Number($("chapter").value)] : null,
+                   task: task };
     const r = await fetch("ask", { method: "POST", body: JSON.stringify(body) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || r.statusText);
     const out = $("out");
-    out.textContent = d.answer;
-    if (d.citations.length) {
+
+    /* Sources first, carrying the page buttons: an answer a teacher cannot check against
+       the book is one they cannot stand behind in front of a class. */
+    for (const s of d.sources || []) sourceCard(s, out);
+    if (!(d.sources || []).length && d.citations.length) {
       const c = document.createElement("div"); c.className = "cite";
-      for (const line of d.citations) c.insertAdjacentHTML("beforeend",
-        "<div>" + line.replace(/[&<>]/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[m])) + "</div>");
+      for (const line of d.citations) {
+        const one = document.createElement("div"); one.textContent = line; c.append(one);
+      }
       out.append(c);
     }
+    if (d.citations.length) {
+      const v = document.createElement("div"); v.className = "verify";
+      v.textContent = "Open the page and read it before you use this with a class — the "
+                    + "answer is written by a model from these pages, not copied from them.";
+      out.append(v);
+    }
+
+    const ans = document.createElement("div"); ans.textContent = d.answer; out.append(ans);
+
     for (const f of d.figures) {
       const fig = document.createElement("figure");
       const img = document.createElement("img");
@@ -153,10 +287,8 @@ $("f").onsubmit = async e => {
       cap.textContent = "Fig. " + f.number + " " + f.caption + " — " + f.where;
       fig.append(img, cap); out.append(fig);
     }
-    const t = document.createElement("div"); t.className = "took";
-    t.textContent = (d.read_figures && d.read_figures.length
-                     ? "Read from " + d.read_figures.join(", ") + " \u2014 " : "") + d.took_ms + " ms";
-    out.append(t);
+
+    const acts = document.createElement("div"); acts.className = "acts";
     const add = document.createElement("button");
     add.type = "button"; add.className = "plain"; add.id = "add";
     add.textContent = "Add to worksheet";
@@ -165,15 +297,54 @@ $("f").onsubmit = async e => {
                    figures: d.figures.map(f => ({ doc_id: f.doc_id, number: f.number,
                                                   caption: f.caption })) });
       save(); draw(); $("ws").hidden = false;
-      add.textContent = "Added \u2713"; add.disabled = true;
+      add.textContent = "Added ✓"; add.disabled = true;
     };
-    out.append(add);
+    /* Flagging is the only thing a teacher writes to this box. The note is asked for in a
+       field, not a browser prompt: a modal blocks the page on a shared machine. */
+    const flag = document.createElement("button");
+    flag.type = "button"; flag.className = "plain"; flag.textContent = "Flag as wrong";
+    const note = document.createElement("input");
+    note.id = "flagnote"; note.hidden = true;
+    note.placeholder = "What is wrong with it? (optional)";
+    const said = document.createElement("span"); said.className = "said";
+    flag.onclick = async () => {
+      if (note.hidden) {
+        note.hidden = false; note.focus(); flag.textContent = "Send report"; return;
+      }
+      flag.disabled = true;
+      try {
+        const r2 = await fetch("flag", { method: "POST", body: JSON.stringify({
+          question: body.question, answer: d.answer, citations: d.citations,
+          task: body.task, note: note.value }) });
+        const j = await r2.json();
+        said.textContent = r2.ok ? "Reported — thank you."
+                                 : "Could not report: " + (j.error || r2.statusText);
+      } catch (err) {
+        said.textContent = "Could not report: " + err.message;
+      }
+      note.value = ""; note.hidden = true;
+      flag.textContent = "Flagged ✓";
+    };
+    acts.append(add, flag, note, said);
+    out.append(acts);
+
+    const t = document.createElement("div"); t.className = "took";
+    t.textContent = (d.read_figures && d.read_figures.length
+                     ? "Read from " + d.read_figures.join(", ") + " — " : "")
+                  + (d.task ? d.task + " — " : "") + d.took_ms + " ms";
+    out.append(t);
   } catch (err) {
     $("out").textContent = "Error: " + err.message;
   } finally {
+    busy = false;
     $("go").disabled = false; $("go").textContent = "Ask";
   }
-};
+}
+
+$("f").onsubmit = e => { e.preventDefault(); run(null); };
+for (const b of document.querySelectorAll(".tasks button")) {
+  b.onclick = () => { if ($("q").value.trim()) run(b.dataset.task); };
+}
 
 /* The worksheet lives in this browser and never on the server: it is the teacher's
    working copy, and keeping it here is what lets the server hold nothing personal. */
@@ -257,12 +428,26 @@ class Engine:
         self.classes = sorted({m["class"] for m in self.index.meta})
         self.subjects = sorted({m["subject"] for m in self.index.meta})
 
-    def ask(self, question: str, filters: dict, medium: str | None) -> dict:
+    def ask(self, question: str, filters: dict, medium: str | None,
+            task: str | None = None) -> dict:
         with self.retrieval_lock:
             hits = retrieve(question, self.index, self.embedder, self.settings,
                             filters, medium, self.llm)
         return answer_with_figures(question, hits, self.llm, self.settings,
-                                   self.tenant.dir("figures"), self.tenant.dir("sources"))
+                                   self.tenant.dir("figures"), self.tenant.dir("sources"),
+                                   task)
+
+    def chapters(self, cls: int | None, subject: str | None, medium: str | None) -> list[dict]:
+        """The chapters a teacher can pick from once they have said which lesson they are
+        on. Read off the index, so a chapter that was never ingested is never offered."""
+        seen = {}
+        for m in self.index.meta:
+            if ((cls is None or m.get("class") == cls)
+                    and (subject is None or m.get("subject") == subject)
+                    and (medium is None or m.get("medium") == medium)):
+                seen.setdefault((m.get("book_code"), m.get("chapter")),
+                                {"book_code": m.get("book_code"), "chapter": m.get("chapter")})
+        return sorted(seen.values(), key=lambda c: (c["book_code"] or "", c["chapter"] or 0))
 
 
 def _filename(spec: dict) -> str:
@@ -271,6 +456,15 @@ def _filename(spec: dict) -> str:
     title = _CONTROL.sub(" ", str(spec.get("title") or "")).strip()
     name = re.sub(r"\s+", " ", re.sub(r"[\\/:*?\"<>|]+", " ", title)).strip()[:60]
     return name or "worksheet"
+
+
+def _source_payload(hit: dict) -> dict:
+    """A citation the page can act on, not just print: the doc id and printed pages are
+    what turn "Ch. 10, pp. 1-2" into a button that opens the page in the book."""
+    return {"label": citation_label(hit), "doc_id": hit["chunk_id"].split("#")[0],
+            "pages": hit.get("pages", []), "class": hit.get("class"),
+            "subject": hit.get("subject"), "medium": hit.get("medium"),
+            "chapter": hit.get("chapter"), "book_code": hit.get("book_code")}
 
 
 def _figure_payload(fig: dict) -> dict:
@@ -346,7 +540,41 @@ class Handler(BaseHTTPRequestHandler):
                                     "subjects": self.engine.subjects})
         if url.path == "/figure":
             return self._figure(parse_qs(url.query))
+        if url.path == "/page":
+            return self._page(parse_qs(url.query))
+        if url.path == "/chapters":
+            return self._chapters(parse_qs(url.query))
         return self._json(404, {"error": "not found"})
+
+    def _chapters(self, q: dict) -> None:
+        one = lambda k: (q.get(k) or [""])[0] or None
+        cls = one("class")
+        try:
+            cls = int(cls) if cls else None
+        except ValueError:
+            return self._json(400, {"error": "class must be a number"})
+        return self._json(200, {"chapters": self.engine.chapters(cls, one("subject"),
+                                                                 one("medium"))})
+
+    def _page(self, q: dict) -> None:
+        """One whole printed page as PNG, so a citation can be checked against the book."""
+        doc_id, raw = (q.get("doc") or [""])[0], (q.get("page") or [""])[0]
+        try:
+            parse_source_path(f"{doc_id}.pdf")      # rejects traversal and anything odd
+        except ValueError:
+            return self._json(400, {"error": "bad doc id"})
+        try:
+            printed = int(raw)
+        except ValueError:
+            return self._json(400, {"error": "page must be a number"})
+        pdf_page = pdf_page_for(self.engine.tenant.dir("extracted"), doc_id, printed)
+        if pdf_page is None:
+            return self._json(404, {"error": f"this chapter does not print page {printed}"})
+        try:
+            png = render_page(self.engine.tenant.dir("sources") / f"{doc_id}.pdf", pdf_page)
+        except Exception as e:
+            return self._json(500, {"error": f"{type(e).__name__}: {e}"})
+        self._send(200, png, "image/png")
 
     def _figure(self, q: dict) -> None:
         doc_id, number = (q.get("doc") or [""])[0], (q.get("number") or [""])[0]
@@ -400,9 +628,32 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(pdf)
 
+    def _flag(self, body: dict) -> None:
+        """A teacher's report that an answer is wrong. It is the one thing written to this
+        box, so it is capped at both ends and carries nothing about who sent it."""
+        question = _CONTROL.sub(" ", str(body.get("question") or "")).strip()
+        if not question:
+            return self._json(400, {"error": "question is required"})
+        path = self.engine.tenant.dir("logs") / "flagged.jsonl"
+        if path.exists() and path.stat().st_size >= FLAGS_MAX_BYTES:
+            return self._json(507, {"error": "the flag log is full; a teacher should export "
+                                             "and clear it"})
+        record = {
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "question": question[:2000],
+            "answer": str(body.get("answer") or "")[:4000],
+            "citations": [str(c)[:300] for c in (body.get("citations") or [])[:10]],
+            "task": body.get("task") if body.get("task") in TASK_RULES else None,
+            "note": _CONTROL.sub(" ", str(body.get("note") or "")).strip()[:FLAG_NOTE_MAX],
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        self._json(200, {"status": "recorded"})
+
     def do_POST(self):
         path = urlparse(self.path).path
-        if path not in ("/ask", "/worksheet.pdf"):
+        if path not in ("/ask", "/worksheet.pdf", "/flag"):
             return self._refuse(404, "not found")
         raw = self._body()
         if raw is None:
@@ -411,17 +662,22 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw or b"{}")
             if path == "/worksheet.pdf":
                 return self._worksheet(body)
+            if path == "/flag":
+                return self._flag(body)
             question = (body.get("question") or "").strip()
             if not question:
                 return self._json(400, {"error": "question is required"})
             filters = {k: body.get(k) for k in ("class", "subject", "medium")}
             if body.get("chapters"):
                 filters["chapter"] = body["chapters"]
+            task = body.get("task") if body.get("task") in TASK_RULES else None
             t0 = time.time()
-            out = self.engine.ask(question, filters, body.get("medium"))
+            out = self.engine.ask(question, filters, body.get("medium"), task)
             self._json(200, {"answer": out["answer"], "citations": out["citations"],
+                             "sources": [_source_payload(h) for h in
+                                         cited_passages(out["hits"], out["citations"])],
                              "guarded": out["guarded"], "quoted": out["quoted"],
-                             "read_figures": out["read_figures"],
+                             "task": task, "read_figures": out["read_figures"],
                              "figures": [_figure_payload(f) for f in out["figures"]],
                              "took_ms": int((time.time() - t0) * 1000)})
         except json.JSONDecodeError:

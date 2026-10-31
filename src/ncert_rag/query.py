@@ -68,7 +68,8 @@ def render_figures(figures: list[dict], sources_dir: Path, limit: int = 2) -> li
 
 def answer_with_figures(question: str, hits: list[dict], llm, settings: dict,
                         figures_dir: Path | None = None,
-                        sources_dir: Path | None = None) -> dict:
+                        sources_dir: Path | None = None,
+                        task: str | None = None) -> dict:
     """The text answer, the figures to show with it, and — when the text covers nothing and
     the model can see — a second answer read off those figures. Six of the 218 eval
     questions ask the reader to draw something ("Draw a sectional view of the human
@@ -76,14 +77,15 @@ def answer_with_figures(question: str, hits: list[dict], llm, settings: dict,
     "Not covered" while the figure the reader is shown holds the whole answer."""
     guard = settings.get("copy_guard", {})
     shared, quote = guard.get("max_shared_words", 12), guard.get("max_quote_words", 0)
-    out = answer(question, hits, llm, shared, quote)
+    out = answer(question, hits, llm, shared, quote, task=task)
     figs = [] if figures_dir is None else offer_figures(question, hits, out["citations"],
                                                         figures_dir)
     read = []
     if (figs and sources_dir is not None and not out["citations"] and not out["guarded"]
             and getattr(llm, "supports_images", False)):
         shown = render_figures(figs, sources_dir)
-        second = answer(question, hits, llm, shared, quote, figures=shown) if shown else out
+        second = (answer(question, hits, llm, shared, quote, figures=shown, task=task)
+                  if shown else out)
         if second["citations"]:     # the figure answered it; otherwise keep the honest "no"
             out, read = second, [f"Fig. {f['number']}" for f in shown]
             figs = offer_figures(question, hits, out["citations"], figures_dir)
@@ -92,6 +94,6 @@ def answer_with_figures(question: str, hits: list[dict], llm, settings: dict,
 
 def ask(question: str, idx, emb, llm, settings: dict, figures_dir: Path | None = None,
         filters: dict | None = None, medium: str | None = None,
-        sources_dir: Path | None = None) -> dict:
+        sources_dir: Path | None = None, task: str | None = None) -> dict:
     hits = retrieve(question, idx, emb, settings, filters, medium, llm)
-    return answer_with_figures(question, hits, llm, settings, figures_dir, sources_dir)
+    return answer_with_figures(question, hits, llm, settings, figures_dir, sources_dir, task)

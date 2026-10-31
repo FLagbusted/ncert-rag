@@ -421,3 +421,28 @@ def write_jsonl(records: list[dict], out_path: Path) -> None:
 def read_jsonl(path: Path) -> list[dict]:
     with open(path, encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def pages_path(extracted_dir: Path, doc_id: str) -> Path:
+    rel = Path(doc_id)
+    return extracted_dir / rel.parent / f"{rel.name}.pages.jsonl"
+
+
+def load_pages(extracted_dir: Path, doc_id: str) -> list[dict]:
+    p = pages_path(extracted_dir, doc_id)
+    return read_jsonl(p) if p.exists() else []
+
+
+def pdf_page_for(extracted_dir: Path, doc_id: str, page: int) -> int | None:
+    """The PDF page that prints page number `page`, so a teacher can be shown the page a
+    citation names. A chunk's `pages` are printed numbers where the chapter had any and
+    PDF numbers where it had none (`chunk._pieces`), so both have to be tried — and in
+    that order, or a chapter whose printed 5 sits on PDF 7 would open at the wrong page."""
+    records = load_pages(extracted_dir, doc_id)
+    for r in records:
+        if r.get("printed_page") == page:
+            return r["pdf_page"]
+    for r in records:
+        if r.get("printed_page") is None and r["pdf_page"] == page:
+            return r["pdf_page"]
+    return None
