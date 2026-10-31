@@ -158,7 +158,7 @@ the PDF's reprint year, falling back to `--edition` (default `2026-27`).
 | `llm.vision_options` | `{num_gpu: 0}` | Ollama options for the figure-reading call only. The Jetson CUDA build cannot run the vision encoder on the GPU at all, so the crop is read on the CPU (~150 s, paid only by a question the text cannot answer); `{}` or dropping the key uses the normal options |
 | `index.store_chunk_text` | `true` | `false` keeps only vectors + page pointers; answers cite pages without quoting |
 | `copy_guard.max_shared_words` | 12 | generated text sharing this many consecutive words with the source is regenerated, then falls back to page citations |
-| `copy_guard.max_quote_words` | 40 | an answer may repeat the book word for word in one place: one cited statement (definition, law, theorem) up to this long, found by matching the text, not by quote marks, and shown in quotes; any other copied run is guarded. Question papers never quote. 0 turns quoting off |
+| `copy_guard.max_quote_words` | 40 | how many words of the book an answer may repeat word for word **in total**, across however many runs — a definition, a law, a formula, a list of solvents. Runs are found by matching the text, not by quote marks, and each is shown in quotes; the answer must cite its sources or nothing is allowed. Copy more than this in total and the answer is guarded. Question papers never quote. 0 turns quoting off |
 
 Small local models cite unreliably with long IDs, so retrieved chunks are tagged `S1..Sn`
 in the prompt and mapped back to pages afterwards. Hindi questions over English-medium

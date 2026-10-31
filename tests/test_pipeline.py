@@ -462,8 +462,59 @@ def test_answer_may_quote_one_cited_statement():
     assert answer("State Snell's law.", [hit], Says(quote), 12, 0)["guarded"]   # policy off
     assert answer("x", [hit], Says(f'"{law}" So it bends.'), 12, 40)["guarded"]   # uncited
     assert answer("x", [hit], Says(f'"{law}" [S1]'), 12, 10)["guarded"]          # too long
+    # the law is 28 words and the extra sentence 13, so 41 overruns a 40-word budget
     copied = quote + " Light bends towards the normal when it slows down in the second medium"
-    assert answer("x", [hit], Says(copied), 12, 40)["guarded"]                  # copy outside
+    assert answer("x", [hit], Says(copied), 12, 40)["guarded"]
+    assert not answer("x", [hit], Says(copied), 12, 41)["guarded"]   # exactly the budget
+
+
+def test_the_verbatim_budget_is_for_the_whole_answer_not_one_phrase():
+    """Two short copied runs used to be fatal while one long one was allowed, so an answer
+    copying 12 + 12 words was refused where one copying 40 was not. Measured: 10 of 11
+    guarded answers over the boundary questions carried two or three runs adding up to
+    less than one permitted statement."""
+    from ncert_rag.generate import answer
+    a = "a nephron is the functional unit of the kidney and filters the blood"      # 13
+    b = "the glomerulus is a cluster of capillaries formed by the renal artery"      # 12
+    hit = {"chunk_id": "ncert/x#0000", "publisher": "ncert", "class": 10,
+           "subject": "science", "medium": "english", "edition": "2026-27", "chapter": 6,
+           "pages": [60], "text": f"In the kidney {a}. Also {b} and it sits in a capsule"}
+
+    class Says:
+        def __init__(self, reply):
+            self.reply = reply
+
+        def complete(self, system, user):
+            return self.reply
+
+    both = f"{a} [S1]. {b} [S1]."
+    out = answer("Describe a nephron.", [hit], Says(both), 12, 40)
+    assert not out["guarded"] and out["quoted"]
+    assert out["answer"].count("“") == 2 and out["answer"].count("”") == 2
+    assert a in out["answer"] and b in out["answer"]      # both runs survive, both quoted
+    # 25 words together: a budget below that refuses them, and refuses them together
+    assert answer("x", [hit], Says(both), 12, 24)["guarded"]
+    assert not answer("x", [hit], Says(both), 12, 25)["guarded"]
+    # the budget still buys nothing without a citation
+    assert answer("x", [hit], Says(f"{a}. {b}."), 12, 40)["guarded"]
+    # and max_quote_words 0 is still strict mode
+    assert answer("x", [hit], Says(both), 12, 0)["guarded"]
+
+
+def test_the_reword_keeps_the_longest_copied_run_not_the_first():
+    """The run to keep is the statement being asked for, which is the longest one. Keeping
+    whichever came first told the model to keep an incidental overlap and reword the
+    definition -- the one phrase that cannot be reworded without being made wrong."""
+    from ncert_rag.generate import _reword_rule
+    short_first = ("Lantern cells contain a pigment called lumorin that absorbs "
+                   "blue light and stores it as chemical energy for later use")
+    incidental = "and that is why the plants are able to glow at night"
+    # the runs need their own words between them or shared_spans merges them into one
+    draft = f"{incidental}, as a teacher might put it to a class, {short_first}."
+    rule = _reword_rule(draft, f"{short_first}. Separately, {incidental}.", 12, 40)
+    kept = rule.split("- \"")[1].split("\"")[0]
+    assert kept == short_first          # the longest, though it is second in the draft
+    assert "FIRST phrase" in rule
 
 
 def test_text_free_index(tmp_path):

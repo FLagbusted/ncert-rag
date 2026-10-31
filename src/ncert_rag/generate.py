@@ -219,21 +219,30 @@ def shared_spans(candidate: str, source: str, min_words: int) -> list[tuple[int,
     return [(words[s].start(), words[e].end()) for s, e in runs]
 
 
-def _as_quote(text: str, span: tuple[int, int]) -> str:
-    """Mark the allowed verbatim statement as a quote, unless the model already did."""
-    s, e = span
-    if re.search(r'["“]\W*$', text[:s]):
-        return text
-    return f"{text[:s]}“{text[s:e]}”{text[e:]}"
+def _as_quote(text: str, spans: list[tuple[int, int]]) -> str:
+    """Mark each allowed verbatim run as a quote, unless the model already did. Marked back
+    to front so an earlier insertion does not move a later span's offsets."""
+    for s, e in sorted(spans, reverse=True):
+        if re.search(r'["“]\W*$', text[:s]):
+            continue
+        text = f"{text[:s]}“{text[s:e]}”{text[e:]}"
+    return text
 
 
 def _reword_rule(draft: str, source_text: str, max_shared_words: int,
                  max_quote_words: int) -> str:
-    """The retry, with the copied runs quoted back. The first run may stay when the policy
-    allows one quote and it is short enough to be a statement rather than a passage."""
+    """The retry, with the copied runs quoted back. One run may stay when the policy allows
+    a quote and it fits the budget on its own.
+
+    The run that stays is the LONGEST, and it is listed first so "the FIRST phrase" names
+    it. It used to be whichever came first in the draft, which is the statement being asked
+    for only by luck: an answer that opened with an incidental 12-word overlap and stated
+    the definition second was told to keep the overlap and reword the definition -- the one
+    phrase that cannot be reworded without being made wrong."""
     runs = [draft[s:e] for s, e in shared_spans(draft, source_text, max_shared_words)]
     if not runs:
         return STRICT_RETRY
+    runs.sort(key=lambda r: -len(tokenize(r)))
     keep_first = max_quote_words and len(tokenize(runs[0])) <= max_quote_words
     listed = "\n".join(f'- "{" ".join(r.split())}"' for r in runs[:5])
     return REWORD_THESE.format(runs=listed, keep=KEEP_ONE if keep_first else KEEP_NONE)
@@ -253,9 +262,9 @@ def figure_block(figures: list[dict], by_tag: dict) -> str:
 def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
            max_quote_words: int = 0, figures: list[dict] | None = None,
            task: str | None = None) -> dict:
-    """An answer may repeat the book word for word in one place only: one statement of at
-    most max_quote_words words, cited; it is shown in quotes. Any other run of
-    max_shared_words or more is copying: one rewrite, then page pointers instead.
+    """An answer may repeat the book word for word up to a budget: max_quote_words in
+    total, across however many runs, each cited and shown in quotes. Copy more than the
+    budget and it is copying: one rewrite, then page pointers instead.
 
     `figures`: figures from `figures_for_hits` carrying a `png`, attached as images for a
     model that can see them. Their labels are the only answer to a "draw this" question.
@@ -277,16 +286,26 @@ def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
               + (" " + FIGURE_RULE if figures else "")
               + (" " + TASK_RULES[task] if task in TASK_RULES else ""))
 
-    def check(text: str) -> tuple[bool, tuple[int, int] | None]:
-        """(copies, the one allowed quote's span)"""
+    def check(text: str) -> tuple[bool, list[tuple[int, int]]]:
+        """(copies, the spans to show in quotes)
+
+        max_quote_words is a budget for the whole answer, not one span's size. The older
+        rule allowed exactly one run of up to 40 words and nothing else, which let an
+        answer copy 40 words in one place but killed one that copied 12 and 12 -- 24 words,
+        less text, refused. Spending the same budget across however many runs is therefore
+        no more permissive in total, and it is what the measured failures needed: of 11
+        guarded answers sampled over the boundary questions, 10 carried two or three runs
+        adding up to less than one allowed statement (SN1 16+14, शीत युद्ध 12+12+12).
+
+        A copied run is still only allowed when the answer says where it came from, and
+        every run is shown in quotes."""
         spans = shared_spans(text, source_text, max_shared_words) if source_text else []
         if not spans:
-            return False, None
-        s, e = spans[0]
-        if (len(spans) == 1 and len(tokenize(text[s:e])) <= max_quote_words
-                and cited_tags(text, by_tag)):   # a quote must say where it is from
-            return False, (s, e)
-        return True, None
+            return False, []
+        verbatim = sum(len(tokenize(text[s:e])) for s, e in spans)
+        if verbatim <= max_quote_words and cited_tags(text, by_tag):
+            return False, spans
+        return True, []
 
     # joiners would shift the word offsets of the quote
     pngs = [f["png"] for f in figures]
@@ -294,19 +313,19 @@ def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
                               else llm.complete(rules, prompt)
                               ).replace("\u200d", "").replace("\u200c", "")
     text = complete(system)
-    copied, quote = check(text)
+    copied, quotes = check(text)
     if copied:
         text = complete(system + " " + _reword_rule(text, source_text, max_shared_words,
                                                     max_quote_words))
-        copied, quote = check(text)
+        copied, quotes = check(text)
         if copied:
             # still copying: give pointers instead of text
             return {"answer": "Please read the pages cited below.",
                     "citations": labels_all, "guarded": True, "quoted": False}
     labels = [f"[{t}] {citation_label(by_tag[t])}" for t in cited_tags(text, by_tag)]
-    if quote:
-        text = _as_quote(text, quote)
-    return {"answer": text, "citations": labels, "guarded": False, "quoted": bool(quote)}
+    if quotes:
+        text = _as_quote(text, quotes)
+    return {"answer": text, "citations": labels, "guarded": False, "quoted": bool(quotes)}
 
 
 def generate_section(section: dict, hits: list[dict], llm, max_shared_words: int = 12,
