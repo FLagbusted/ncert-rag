@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .figures import caption_overlap, figures_for_hits, render_figure
+from .figures import caption_overlap, figures_for_hits, overlap_needed, render_figure
 from .generate import (answer, citation_label, generate_section, normalize_math,
                        search_query)
 
@@ -82,9 +82,10 @@ def offer_figures(question: str, hits: list[dict], citations: list[str],
     human heart" was illustrated with "Endocrine glands in human beings" and "The human
     eye" on the strength of the word human."""
     cited_ids = {h["chunk_id"] for h in cited_passages(hits, citations)}
+    need = overlap_needed(question)
     return [f for f in figures_for_hits(figures_dir, figure_hits(hits, citations),
                                         question=question)
-            if f["hit"]["chunk_id"] in cited_ids or caption_overlap(f, question) >= 2]
+            if f["hit"]["chunk_id"] in cited_ids or caption_overlap(f, question) >= need]
 
 
 def render_figures(figures: list[dict], sources_dir: Path, limit: int = 2) -> list[dict]:

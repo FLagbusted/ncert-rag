@@ -142,6 +142,31 @@ def test_ligature_codes_mapped_per_book():
     assert repair_glyphs("Ïoto naïve", maps["a"]) == "Ïoto naïve"   # Latin words untouched
 
 
+def test_a_question_whose_whole_content_is_one_word_can_still_get_its_figure():
+    """Two shared words, because one is nearly free. But `हृदय का नामांकित चित्र बनाइए।`
+    is हृदय and three words asking for a drawing, so it could never reach two and was
+    offered no figure at all -- not the sectional view of the heart printed in its own
+    chapter. One word out of one asked is the whole question; one out of four is a
+    coincidence."""
+    from ncert_rag.figures import caption_overlap, overlap_needed
+
+    heart = {"caption": "मानव हृदय का व्यवस्थात्मक काट दृश्य"}
+    drawn = "हृदय का नामांकित चित्र बनाइए।"
+    assert overlap_needed(drawn) == 1 and caption_overlap(heart, drawn) >= 1
+
+    # a question with more of its own words still has to clear two, which is what keeps
+    # "Endocrine glands in human beings" away from a question about the heart
+    longer = "मानव हृदय की आंतरिक संरचना का वर्णन कीजिए।"
+    assert overlap_needed(longer) == 2
+    assert overlap_needed("Draw a sectional view of the human heart") == 2
+    glands = {"caption": "Endocrine glands in human beings"}
+    assert caption_overlap(glands, "Draw a sectional view of the human heart") < 2
+
+    # a question with no content words of its own must not match everything
+    assert overlap_needed("What is it?") == 1
+    assert caption_overlap({"caption": "The human eye"}, "What is it?") == 0
+
+
 def test_the_embedder_turns_off_the_safetensors_conversion_thread(monkeypatch):
     """transformers sees bge-m3's pytorch_model.bin, finds no safetensors beside it, and
     starts a background thread that asks the hub's converter bot for one and downloads it

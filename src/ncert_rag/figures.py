@@ -299,6 +299,23 @@ def caption_overlap(figure: dict, question: str) -> int:
     return len(_content_words(question) & _content_words(figure["caption"]))
 
 
+def overlap_needed(question: str) -> int:
+    """How many shared content words make a caption worth offering for this question.
+
+    Two, normally, because one is nearly free: "Draw a sectional view of the human heart"
+    was illustrated with "Endocrine glands in human beings" and "The human eye" on the
+    strength of the word *human* (change 25).
+
+    But a question whose whole content is one word can never reach two, and was therefore
+    never offered a figure at all. `हृदय का नामांकित चित्र बनाइए।` is हृदय and three words
+    asking for a drawing; Fig. 5.10 `मानव हृदय का व्यवस्थात्मक काट दृश्य` -- the sectional
+    view of the heart, exactly what was asked for -- scored 1 and was dropped, in both
+    languages' prompts and every repeat. One shared word out of one asked is the whole
+    question, not a coincidence; one out of four is a coincidence.
+    """
+    return max(1, min(2, len(_content_words(question))))
+
+
 def figures_for_hits(figures_dir: Path, hits: list[dict], limit: int = 4,
                      question: str | None = None) -> list[dict]:
     """Figures a reader of these passages would look at: those the passage text refers to
@@ -309,6 +326,7 @@ def figures_for_hits(figures_dir: Path, hits: list[dict], limit: int = 4,
     out, seen = [], set()
     asked = _content_words(question or "")
     overlap = lambda f: len(asked & _content_words(f["caption"]))
+    need = overlap_needed(question or "")
     for pass_ in ("ref", "page", "chapter"):
         for h in hits:
             doc_id = h["chunk_id"].split("#")[0]
@@ -318,7 +336,8 @@ def figures_for_hits(figures_dir: Path, hits: list[dict], limit: int = 4,
                 if key in seen:
                     continue
                 if (f["number"].split("(")[0] in refs if pass_ == "ref" else
-                        f["page"] in h.get("pages", []) if pass_ == "page" else overlap(f) >= 2):
+                        f["page"] in h.get("pages", []) if pass_ == "page"
+                        else overlap(f) >= need):
                     seen.add(key)
                     out.append({**f, "hit": h})
     out.sort(key=overlap, reverse=True)   # stable: ties keep the order above
