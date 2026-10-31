@@ -278,11 +278,20 @@ _FIG_REF = re.compile(r"\b(?:Fig(?:ure)?s?\.?|चित्र)\s*(\d{1,2}(?:\.\d
 
 # question words that say "a figure, please" rather than which figure
 _ASK_WORDS = {"draw", "show", "diagram", "labelled", "label", "explain", "describe", "with",
-              "what", "which", "their", "parts", "help", "neat"}
+              "what", "which", "their", "parts", "help", "neat",
+              "चित्र", "आरेख", "बनाइए", "खींचिए", "नामांकित", "समझाइए", "दर्शाइए", "वर्णन",
+              "कीजिए", "लिखिए", "बताइए", "दीजिए", "क्या", "कैसे", "किसे", "सहित",
+              "निम्नलिखित"}
+
+# A Devanagari matra is a combining mark, which `\w` does not match, so `\w+` cuts every
+# Hindi word into pieces at its vowel signs — मानव comes back as म and नव — and none of
+# the pieces survive the length test below. Marks are matched here with the letters, but
+# not the danda (U+0964) or double danda, which end a sentence.
+_WORD = re.compile(r"[\wऀ-ॣ०-ॿ]+")
 
 
 def _content_words(text: str) -> set[str]:
-    return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 3} - _ASK_WORDS
+    return {w for w in _WORD.findall(text.lower()) if len(w) > 3} - _ASK_WORDS
 
 
 def caption_overlap(figure: dict, question: str) -> int:

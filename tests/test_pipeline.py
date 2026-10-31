@@ -218,6 +218,24 @@ def test_figures_ranked_by_question(tmp_path):
     assert [f["number"] for f in got] == ["1.9", "1.1", "1.2"]
 
 
+def test_hindi_question_matches_its_figure_caption(tmp_path):
+    """`\\w` does not match a Devanagari matra, so `\\w+` cut मानव into म and नव and no Hindi
+    word survived the length test: caption_overlap was 0 for every question in Hindi, and
+    with it the rule that offers a figure from a passage the answer did not cite. The eye
+    question came back with no figure at all, while its English twin was illustrated."""
+    from ncert_rag.figures import caption_overlap, figures_path, write_figures
+    q = "मानव नेत्र का नामांकित चित्र बनाइए।"
+    assert caption_overlap({"caption": "मानव नेत्र"}, q) == 2    # the eye: both words
+    assert caption_overlap({"caption": "मानव हृदय"}, q) < 2      # the heart: मानव alone
+
+    doc = "ncert/class10/hindi/science/x_2026-27/ch10"
+    fig = lambda n, page, cap: {"doc_id": doc, "number": n, "page": page, "caption": cap}
+    write_figures([fig("10.1", 1, "मानव नेत्र"), fig("10.5", 7, "मानव हृदय")],
+                  figures_path(tmp_path, doc))
+    hit = {"chunk_id": doc + "#0009", "pages": [20], "text": "नेत्र लेंस की फोकस दूरी"}
+    assert [f["number"] for f in figures_for_hits(tmp_path, [hit], question=q)] == ["10.1"]
+
+
 def test_bm25_matches_closed_hindi_compound():
     from ncert_rag.index import BM25
     from ncert_rag.embed import tokenize
