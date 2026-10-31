@@ -1,4 +1,5 @@
 """End-to-end test on a synthetic, invented chapter (no textbook content)."""
+import json
 import os
 from pathlib import Path
 
@@ -140,6 +141,54 @@ def test_ligature_codes_mapped_per_book():
     assert maps["a"] == {"Ï": "स्र"} and maps["b"] == {}   # two words cannot decide
     assert repair_glyphs("नदी का Ïोत", maps["c"] or maps["a"]) == "नदी का स्रोत"
     assert repair_glyphs("Ïoto naïve", maps["a"]) == "Ïoto naïve"   # Latin words untouched
+
+
+def test_flags_reads_back_what_teachers_reported(tenant, capsys, monkeypatch):
+    """The server only ever appends to flagged.jsonl. Until this command there was nothing
+    that read it, so a teacher reporting a wrong answer reported it to nobody."""
+    from ncert_rag.cli import main
+
+    logs = tenant.dir("logs")
+    logs.mkdir(parents=True, exist_ok=True)
+    rows = [
+        {"at": "2026-10-28T09:12:00+00:00", "question": "What is refraction?",
+         "answer": "Light bends.", "task": "explain", "note": "the page number is wrong",
+         "citations": ["[S1] NCERT Class 10 Science (english, 2026-27), Ch. 10, p. 1"]},
+        {"at": "2026-10-31T06:00:00+00:00", "question": "Draw the heart",
+         "answer": "Not covered.", "task": None, "note": "", "citations": []},
+        {"at": "2026-10-31T08:00:00+00:00", "question": "What is glycolysis?",
+         "answer": "...", "task": "explain", "note": "mixes up the steps",
+         "citations": ["[S1] NCERT Class 11 Biology (english, 2026-27), Ch. 12, p. 5"]},
+    ]
+    (logs / "flagged.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\nnot json at all\n",
+        encoding="utf-8")
+
+    def fake_ctx(args):
+        return {}, tenant, {}
+
+    monkeypatch.setattr("ncert_rag.cli._ctx", fake_ctx)
+    assert main(["flags", "--tenant", "test-school"]) == 0
+    out = capsys.readouterr().out
+    assert "3 report(s)" in out
+    assert "1 line(s) could not be parsed" in out        # a bad line is not fatal
+    # a report is only worth reading if it points at a lesson to go and look at
+    assert "Class 10 Science (english) Ch. 10" in out
+    assert "Class 11 Biology (english) Ch. 12" in out
+    assert "(no citation)" in out                        # and says so when it does not
+    assert "2 of 3 left a note" in out
+    assert "the page number is wrong" in out
+
+    assert main(["flags", "--tenant", "test-school", "--since", "2026-10-31"]) == 0
+    out = capsys.readouterr().out
+    assert "2 report(s)" in out and "refraction" not in out
+
+    assert main(["flags", "--tenant", "test-school", "--since", "2027-01-01"]) == 0
+    assert "none of the 3 report(s)" in capsys.readouterr().out
+
+    (logs / "flagged.jsonl").write_text("", encoding="utf-8")
+    assert main(["flags", "--tenant", "test-school"]) == 0
+    assert "no reports yet" in capsys.readouterr().out
 
 
 def test_a_question_whose_whole_content_is_one_word_can_still_get_its_figure():

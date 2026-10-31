@@ -83,11 +83,13 @@ guard cells, which swell to open the pore when water flows into them and shrink 
 ./rag ask   --tenant school --class 11 --subject physics --chapters 8 "What is Young's modulus?"
 ./rag paper --tenant school --blueprint config/blueprints/class10_unit_test.yaml --chapters 6 7
 ./rag eval  --tenant school --gold eval/gold/10_science_english.jsonl -k 5   # needs a gold file
+./rag flags --tenant school                      # answers teachers reported wrong
 ```
 
 Answers also list the book's own figures for the question: those on the cited pages first,
 then figures from the rest of the retrieved passages whose caption shares two words with
-the question. "Draw a labelled diagram of X" is answered with the parts to label and the
+the question — or one, when one word is all the question has, so that `हृदय का नामांकित
+चित्र बनाइए।` can still be shown the heart. "Draw a labelled diagram of X" is answered with the parts to label and the
 figure, even when nothing is cited — the figure is the answer there. If the text alone
 covers nothing and the model can see images, the figures offered are cropped and attached
 and the question is asked once more, so the labels printed inside the diagram can be read

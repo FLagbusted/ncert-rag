@@ -1,8 +1,9 @@
-"""Command line: init | import-ncert | check | ingest | ask | paper | eval"""
+"""Command line: init | import-ncert | check | ingest | ask | paper | eval | flags"""
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 from datetime import datetime
@@ -18,6 +19,7 @@ from .paths import BASIS_FILE, scan_sources
 from .figures import figures_for_hits, render_figure
 from .gold import contains_anchors
 from .pipeline import build_figures, ingest, reindex
+from .serve import FLAGS_MAX_BYTES
 from .query import answer_with_figures, ask as ask_question
 from .serve import serve
 
@@ -119,6 +121,75 @@ def cmd_ask(args):
 def cmd_serve(args):
     settings, tenant, _ = _ctx(args)
     serve(tenant, settings, args.host, args.port)
+
+
+_FLAG_WHERE = re.compile(r"Class (\d+) ([A-Za-z -]+?)\s*\(([a-z]+),[^)]*\),\s*Ch\. (\d+)")
+
+
+def _flag_where(citations: list) -> str:
+    """The lesson a report is about, from its first citation. Reports are only worth
+    reading if they point at something to fix, and that is a chapter, not a sentence."""
+    for c in citations or []:
+        m = _FLAG_WHERE.search(str(c))
+        if m:
+            return f"Class {m[1]} {m[2].strip().title()} ({m[3]}) Ch. {m[4]}"
+    return "(no citation)"
+
+
+def cmd_flags(args):
+    """Read back what teachers reported. Nothing else does: the server only appends."""
+    _, tenant, _ = _ctx(args)
+    path = tenant.dir("logs") / "flagged.jsonl"
+    if not path.exists():
+        print(f"no reports yet ({path})")
+        return 0
+    records, broken = [], 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            broken += 1
+    if not records:
+        print(f"no reports yet ({path} is empty)")
+        return 0
+    if args.since:
+        kept = [r for r in records if str(r.get("at", "")) >= args.since]
+        if not kept:
+            print(f"none of the {len(records)} report(s) are at or after {args.since}")
+            return 0
+        records = kept
+
+    size = path.stat().st_size
+    when = sorted(str(r.get("at", "")) for r in records)
+    print(f"{len(records)} report(s) from {when[0]} to {when[-1]}")
+    print(f"{path}  ({size / 1024:.0f} KiB of {FLAGS_MAX_BYTES // 1024} KiB; "
+          f"the server refuses more once it is full)")
+    if broken:
+        print(f"{broken} line(s) could not be parsed")
+
+    by_where = Counter(_flag_where(r.get("citations")) for r in records)
+    print("\nwhere the reported answers came from")
+    for where, n in by_where.most_common():
+        print(f"  {n:4d}  {where}")
+
+    by_task = Counter(r.get("task") or "(typed a question)" for r in records)
+    print("\nwhat the teacher had pressed")
+    for task, n in by_task.most_common():
+        print(f"  {n:4d}  {task}")
+
+    with_note = [r for r in records if (r.get("note") or "").strip()]
+    print(f"\n{len(with_note)} of {len(records)} left a note")
+    shown = records if args.all else with_note[-args.limit:]
+    for r in shown:
+        print(f"\n  {r.get('at', '?')}  {_flag_where(r.get('citations'))}")
+        print(f"    Q: {str(r.get('question', ''))[:160]}")
+        if (r.get("note") or "").strip():
+            print(f"    note: {r['note'][:300]}")
+        if args.all:
+            print(f"    A: {str(r.get('answer', ''))[:200]}")
+    return 0
 
 
 def cmd_paper(args):
@@ -280,6 +351,13 @@ def main(argv=None):
     sp.add_argument("--host", default="127.0.0.1",
                     help="0.0.0.0 to serve the staffroom LAN (there is no authentication)")
     sp.add_argument("--port", type=int, default=8000)
+    sp = add("flags", cmd_flags,
+             help="read back the answers teachers reported wrong (the server only appends)")
+    sp.add_argument("--since", metavar="ISO8601",
+                    help="only reports at or after this time, e.g. 2026-10-01")
+    sp.add_argument("--limit", type=int, default=10, metavar="N",
+                    help="how many notes to print (default 10)")
+    sp.add_argument("--all", action="store_true", help="print every report in full")
     sp = add("paper", cmd_paper)
     sp.add_argument("--blueprint", required=True)
     sp.add_argument("--chapters", type=int, nargs="+", required=True)
