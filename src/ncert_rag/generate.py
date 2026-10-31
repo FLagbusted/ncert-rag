@@ -336,12 +336,19 @@ def generate_section(section: dict, hits: list[dict], llm, max_shared_words: int
                 continue  # unsupported question: drop
             if source_text and longest_shared_run(q["question"], source_text) >= max_shared_words:
                 continue  # copied from the book: drop
+            if section["type"] == "mcq":
+                opts = [str(o).strip() for o in (q.get("options") or []) if str(o).strip()]
+                # TYPE_SPECS asks for exactly four; nothing checked, so a model that
+                # returned none printed a multiple-choice question with nothing to choose
+                if len(set(opts)) != 4:
+                    continue
+                q["options"] = opts
+            elif section["type"] == "assertion_reason":
+                q["options"] = AR_OPTIONS
+            else:
+                q["options"] = None
             q["citations"] = [citation_label(by_tag[t]) for t in cites]
             q["marks"] = section["marks_each"]
-            if section["type"] == "assertion_reason":
-                q["options"] = AR_OPTIONS
-            elif section["type"] != "mcq":
-                q["options"] = None
             accepted.append(q)
     return accepted[: section["count"]]
 

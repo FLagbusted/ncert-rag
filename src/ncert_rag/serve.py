@@ -37,7 +37,8 @@ from .generate import TASK_RULES, citation_label
 from .index import Index
 from .llm import get_llm
 from .paths import parse_source_path
-from .query import answer_with_figures, cited_passages, retrieve
+from .query import (answer_with_figures, board_questions, cited_passages,
+                    retrieve)
 from .worksheet import build as build_worksheet
 
 MAX_BODY = 64 * 1024      # a question is a few hundred bytes; this leaves room for a hundred
@@ -117,6 +118,17 @@ PAGE = """<!doctype html>
  .pagebox img { max-width:100%; border:1px solid var(--line); border-radius:4px; background:#fff }
  .verify { font-size:.85rem; color:var(--mut); margin:10px 0 16px; padding-left:10px;
            border-left:3px solid var(--line) }
+ .qshead { font-size:.85rem; color:var(--mut); margin:4px 0 10px }
+ .qcard { border:1px solid var(--line); border-radius:6px; padding:12px 14px; margin:0 0 12px }
+ .qtop { font-size:.78rem; color:var(--mut); text-transform:uppercase;
+         letter-spacing:.04em; margin-bottom:6px }
+ .qbody { white-space:pre-wrap; margin-bottom:8px }
+ .qopts { margin:0 0 8px; padding-left:1.6em; list-style-type:lower-alpha }
+ .qopts li { margin:3px 0 }
+ .qans { white-space:pre-wrap; margin:6px 0; font-size:.94rem }
+ .qcite { color:var(--mut); font-size:.82rem; margin-top:6px }
+ .qcard summary { cursor:pointer; font-size:.85rem; color:var(--accent) }
+ .qcard button { width:auto; margin-top:10px; padding:5px 10px; font-size:.82rem }
  .tasks { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px }
  .tasks button { flex:0 0 auto; width:auto; grid-column:auto; background:none;
                  color:var(--accent); border:1px solid var(--line); font-weight:600;
@@ -276,7 +288,58 @@ async function run(task) {
       out.append(v);
     }
 
-    const ans = document.createElement("div"); ans.textContent = d.answer; out.append(ans);
+    /* Board questions arrive as a list, each with its own marks and citation, so they
+       render as cards a teacher can read one at a time -- not as one wall of prose. */
+    if (d.questions && d.questions.length) {
+      const wrap = document.createElement("div"); wrap.className = "qs";
+      const total = d.questions.reduce((n, q) => n + (q.marks || 0), 0);
+      const head = document.createElement("div"); head.className = "qshead";
+      head.textContent = d.questions.length + " questions, " + total + " marks";
+      wrap.append(head);
+      for (const q of d.questions) {
+        const card = document.createElement("div"); card.className = "qcard";
+        const top = document.createElement("div"); top.className = "qtop";
+        top.textContent = (q.type || "") + " · " + (q.marks || 0)
+                        + (q.marks === 1 ? " mark" : " marks");
+        const body = document.createElement("div"); body.className = "qbody";
+        body.textContent = q.question;
+        card.append(top, body);
+        if (q.options && q.options.length) {
+          const ol = document.createElement("ol"); ol.className = "qopts";
+          for (const o of q.options) {
+            const li = document.createElement("li"); li.textContent = o; ol.append(li);
+          }
+          card.append(ol);
+        }
+        /* The model answer is the marking scheme; it is folded away so the question can be
+           shown to a class without the answer on the same screen. */
+        const det = document.createElement("details");
+        const sum = document.createElement("summary"); sum.textContent = "Model answer";
+        const ansd = document.createElement("div"); ansd.className = "qans";
+        ansd.textContent = q.answer;
+        det.append(sum, ansd);
+        if (q.citations && q.citations.length) {
+          const c = document.createElement("div"); c.className = "qcite";
+          c.textContent = q.citations.join(" · ");
+          det.append(c);
+        }
+        card.append(det);
+        const one = document.createElement("button");
+        one.type = "button"; one.className = "plain";
+        one.textContent = "Add to worksheet";
+        one.onclick = () => {
+          put({ question: q.question, answer: q.answer,
+                citations: q.citations || [], figures: [] });
+          save(); draw(); $("ws").hidden = false;
+          one.textContent = "Added \u2713"; one.disabled = true;
+        };
+        card.append(one);
+        wrap.append(card);
+      }
+      out.append(wrap);
+    } else {
+      const ans = document.createElement("div"); ans.textContent = d.answer; out.append(ans);
+    }
 
     for (const f of d.figures) {
       const fig = document.createElement("figure");
@@ -291,11 +354,19 @@ async function run(task) {
     const acts = document.createElement("div"); acts.className = "acts";
     const add = document.createElement("button");
     add.type = "button"; add.className = "plain"; add.id = "add";
-    add.textContent = "Add to worksheet";
+    const many = (d.questions || []).length;
+    add.textContent = many ? "Add all " + many + " to worksheet" : "Add to worksheet";
     add.onclick = () => {
-      sheet.push({ question: body.question.trim(), answer: d.answer, citations: d.citations,
-                   figures: d.figures.map(f => ({ doc_id: f.doc_id, number: f.number,
-                                                  caption: f.caption })) });
+      if (many) {
+        for (const q of d.questions) {
+          put({ question: q.question, answer: q.answer,
+                citations: q.citations || [], figures: [] });
+        }
+      } else {
+        put({ question: body.question.trim(), answer: d.answer, citations: d.citations,
+              figures: d.figures.map(f => ({ doc_id: f.doc_id, number: f.number,
+                                             caption: f.caption })) });
+      }
       save(); draw(); $("ws").hidden = false;
       add.textContent = "Added ✓"; add.disabled = true;
     };
@@ -352,6 +423,14 @@ const KEY = "ncert-worksheet";
 let sheet = [];
 try { sheet = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { sheet = []; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(sheet)); } catch (e) {} };
+/* Adding one card and then "Add all" must not print the same question twice: the per-card
+   button disables itself, but the bulk one cannot see that. */
+const put = item => {
+  const q = (item.question || "").trim();
+  if (sheet.some(s => (s.question || "").trim() === q)) return false;
+  sheet.push(item);
+  return true;
+};
 
 function draw() {
   $("toggle").textContent = "Worksheet (" + sheet.length + ")";
@@ -436,6 +515,14 @@ class Engine:
         return answer_with_figures(question, hits, self.llm, self.settings,
                                    self.tenant.dir("figures"), self.tenant.dir("sources"),
                                    task)
+
+    def board_questions(self, question: str, filters: dict, medium: str | None) -> dict:
+        """The "Board questions" button, through `rag paper`'s generator rather than the
+        answer path. Three generator calls, so it is slower than a question."""
+        with self.retrieval_lock:
+            hits = retrieve(question, self.index, self.embedder, self.settings,
+                            filters, medium, self.llm)
+        return {"questions": board_questions(hits, self.llm, self.settings), "hits": hits}
 
     def chapters(self, cls: int | None, subject: str | None, medium: str | None) -> list[dict]:
         """The chapters a teacher can pick from once they have said which lesson they are
@@ -651,6 +738,27 @@ class Handler(BaseHTTPRequestHandler):
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
         self._json(200, {"status": "recorded"})
 
+    def _board(self, question: str, filters: dict, medium: str | None, t0: float) -> None:
+        """Exam questions on a topic. The payload is a question list, not an answer: each
+        one carries its own marks and its own citation, because a teacher puts them on a
+        paper one at a time."""
+        out = self.engine.board_questions(question, filters, medium)
+        items = [{"question": str(q.get("question") or ""),
+                  "answer": str(q.get("answer") or ""),
+                  "marks": q.get("marks"),
+                  "type": q.get("type"),
+                  "options": [str(o) for o in (q.get("options") or [])] or None,
+                  "citations": [str(c) for c in (q.get("citations") or [])]}
+                 for q in out["questions"]]
+        cited = {c for q in items for c in q["citations"]}
+        self._json(200, {
+            "answer": "", "questions": items, "task": "questions",
+            "citations": sorted(cited),
+            "sources": [_source_payload(h) for h in out["hits"]
+                        if citation_label(h) in cited],
+            "guarded": False, "quoted": False, "read_figures": [], "figures": [],
+            "took_ms": int((time.time() - t0) * 1000)})
+
     def do_POST(self):
         path = urlparse(self.path).path
         if path not in ("/ask", "/worksheet.pdf", "/flag"):
@@ -672,6 +780,8 @@ class Handler(BaseHTTPRequestHandler):
                 filters["chapter"] = body["chapters"]
             task = body.get("task") if body.get("task") in TASK_RULES else None
             t0 = time.time()
+            if task == "questions":
+                return self._board(question, filters, body.get("medium"), t0)
             out = self.engine.ask(question, filters, body.get("medium"), task)
             self._json(200, {"answer": out["answer"], "citations": out["citations"],
                              "sources": [_source_payload(h) for h in

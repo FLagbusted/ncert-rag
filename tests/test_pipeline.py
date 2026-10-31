@@ -17,6 +17,7 @@ from ncert_rag.index import Index
 from ncert_rag.llm import EchoLLM
 from ncert_rag.paths import is_allowed, parse_source_path
 from ncert_rag.pipeline import build_figures, ingest, reindex
+from ncert_rag.query import board_questions
 
 SETTINGS = {"chunking": {"target_words": 60, "overlap_words": 10},
             "embedding": {"backend": "hashing"}, "index": {"store_chunk_text": True}}
@@ -295,6 +296,14 @@ def test_ingest_search_and_paper(tenant):
     paper, key = render_paper({"name": "T", "class": 10, "subject": "science",
                                "duration_minutes": 30, "sections": [sec]}, {"C": qs})
     assert "Maximum marks: 6" in paper and "p. 4" in key
+
+    # the "Board questions" button: the paper generator, cut down to one topic
+    board = board_questions(hits, EchoLLM(), {"copy_guard": {"max_shared_words": 12}})
+    assert [q["type"] for q in board] == ["mcq", "mcq", "short", "short", "long"]
+    assert [q["marks"] for q in board] == [1, 1, 3, 3, 5]
+    assert all(q["citations"] for q in board)        # unsupported questions are dropped
+    assert all(len(q["options"]) == 4 for q in board if q["type"] == "mcq")
+    assert all(q["options"] is None for q in board if q["type"] != "mcq")
 
 
 def test_second_ingest_skips_chapters_already_extracted(tenant):

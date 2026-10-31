@@ -10,7 +10,39 @@ from __future__ import annotations
 from pathlib import Path
 
 from .figures import caption_overlap, figures_for_hits, render_figure
-from .generate import answer, citation_label, normalize_math, search_query
+from .generate import (answer, citation_label, generate_section, normalize_math,
+                       search_query)
+
+# What "Board questions" on one topic asks for. `rag paper` builds a whole paper from a
+# blueprint; a teacher pressing a button on one lesson wants a handful in the board's
+# shape, so this is the blueprint's pattern cut down to one topic: 13 marks over the
+# three question types a unit test is mostly made of.
+BOARD_SECTIONS = ({"type": "mcq", "count": 2, "marks_each": 1},
+                  {"type": "short", "count": 2, "marks_each": 3},
+                  {"type": "long", "count": 1, "marks_each": 5})
+
+
+def board_questions(hits: list[dict], llm, settings: dict,
+                    sections=BOARD_SECTIONS) -> list[dict]:
+    """Exam questions on this topic, through the generator `rag paper` uses.
+
+    The answer path cannot do this job. Asking `answer()` for questions returns one prose
+    blob: the marks are whatever the model felt like, a question it could not support from
+    the sources is still printed, and the copy guard judges the whole blob, so one copied
+    line costs all four questions. `generate_section` returns them one at a time, drops any
+    question whose citations do not resolve and any that repeats the book, carries the
+    marks, and gives an MCQ its options. `avoid` is threaded across the sections so the
+    long answer is not the short answer again."""
+    shared = settings.get("copy_guard", {}).get("max_shared_words", 12)
+    out: list[dict] = []
+    avoid: list[str] = []
+    for spec in sections:
+        got = generate_section(dict(spec), hits, llm, shared, avoid=avoid)
+        for q in got:
+            q["type"] = spec["type"]      # generate_section does not stamp it; the UI labels it
+        out.extend(got)
+        avoid.extend(q["question"] for q in got)
+    return out
 
 
 def prepare_query(question: str, medium: str | None, llm) -> str:

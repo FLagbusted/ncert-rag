@@ -21,8 +21,11 @@ class EchoLLM:
         if '"questions"' in system:
             ids = [l.split("]")[0].strip("[ ") for l in user.splitlines() if l.startswith("[")]
             n = int(user.split("COUNT=")[1].split()[0]) if "COUNT=" in user else 1
+            mcq = "TYPE=mcq" in user
             qs = [{"question": f"Explain the idea discussed in source {i + 1} in your own words.",
-                   "options": None, "answer": "Teacher to verify against the cited page.",
+                   "options": [f"Option {c} for question {i + 1}" for c in "ABCD"] if mcq
+                              else None,
+                   "answer": "Teacher to verify against the cited page.",
                    "citations": [ids[i % len(ids)]] if ids else []} for i in range(n)]
             return json.dumps({"questions": qs})
         ids = [l.split("]")[0].strip("[ ") for l in user.splitlines() if l.startswith("[")]

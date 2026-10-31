@@ -44,6 +44,19 @@ class FakeEngine:
         self.last_chapters = (cls, subject, medium)
         return [{"book_code": "jesc1", "chapter": 10}]
 
+    def board_questions(self, question, filters, medium):
+        self.board = (question, filters, medium)
+        hit = {"chunk_id": "ncert/class10/english/science/jesc1_2026-27/ch10#0001",
+               "publisher": "ncert", "class": 10, "subject": "science",
+               "medium": "english", "edition": "2026-27", "chapter": 10, "pages": [1],
+               "doc_id": "ncert/class10/english/science/jesc1_2026-27/ch10", "text": "t"}
+        label = "NCERT Class 10 Science (english, 2026-27), Ch. 10, p. 1"
+        return {"hits": [hit], "questions": [
+            {"question": "Which lens is used?", "answer": "Convex.", "marks": 1,
+             "type": "mcq", "options": ["a", "b", "c", "d"], "citations": [label]},
+            {"question": "Explain refraction.", "answer": "Light bends.", "marks": 3,
+             "type": "short", "options": None, "citations": [label]}]}
+
 
 @pytest.fixture
 def server():
@@ -281,6 +294,26 @@ def test_a_flagged_answer_is_recorded_without_anything_about_who_sent_it(flag_se
     assert not _CONTROL.search(record["note"])        # one report is one line in the log
     assert set(record) == {"at", "question", "answer", "citations", "task", "note"}
     assert _post(httpd, b'{"note": "no question"}', path="/flag")[0] == 400
+
+
+def test_board_questions_go_through_the_paper_generator_not_the_answer(server):
+    """The button used to ask `answer()` for four questions as prose: no marks, no options,
+    and one copied line cost all four. It reaches `generate_section` now, so each question
+    arrives on its own with its marks and its citation."""
+    httpd, engine = server
+    status, out = _post(httpd, json.dumps({
+        "question": "refraction", "class": 10, "task": "questions"}).encode())
+    assert status == 200 and out["task"] == "questions"
+    assert engine.asked == []                 # the answer path was not used at all
+    assert out["answer"] == "" and len(out["questions"]) == 2
+    first, second = out["questions"]
+    assert first["marks"] == 1 and first["type"] == "mcq" and len(first["options"]) == 4
+    assert second["marks"] == 3 and second["options"] is None
+    assert all(q["citations"] for q in out["questions"])
+    # the source cards are the pages those questions cite, so "See page N" still works
+    assert len(out["sources"]) == 1 and out["sources"][0]["pages"] == [1]
+    assert out["sources"][0]["doc_id"].endswith("ch10")
+    assert out["took_ms"] >= 0 and out["guarded"] is False
 
 
 def test_the_flag_log_stops_growing_at_its_cap(flag_server):
