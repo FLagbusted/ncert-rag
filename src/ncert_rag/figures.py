@@ -14,8 +14,8 @@ import json
 import re
 from pathlib import Path
 
-from .extract import (_low_devanagari, fill_printed_pages, fix_symbol_font, glyph_index_fonts,
-                      guess_printed_page, unshifted_blocks)
+from .extract import (_low_devanagari, _unshift_span, fill_printed_pages, fix_symbol_font,
+                      glyph_index_fonts, guess_printed_page)
 from .krutidev import krutidev_to_unicode, looks_like_krutidev
 from .paths import SourceDoc
 
@@ -30,6 +30,27 @@ _INK = 215          # grey level: darker is ink; the watermark and tinted panels
 _GAP = 8            # px: parts of one figure lie at most this far apart (16 pt)
 _HEADER, _FOOTER = 0.12, 0.93   # page-height fractions: running header / footer art
 _WHOLE_PAGE = 0.55  # box/page area above which the figure is shown as the whole page
+_LINE_GAP = 12      # pt: lines this close belong to one wall of text
+
+
+def _blocks(page, shifted: set[str]) -> list[tuple]:
+    """Text blocks as `(x0, y0, x1, y1, text, lines)`, `lines` being the rectangles of the
+    block's own lines, with the spans of glyph-index fonts shifted back.
+
+    A block's rectangle is the union of its lines, so a paragraph that wraps around a
+    figure claims the figure's column as well: on the first page of Class 10 Science
+    ch. 10, the paragraph beside the eye runs to x=287 pt against the diagram and to
+    x=414 pt below it, and the block says 414 for every line. The lines claim only the
+    text, which is what a figure's ink has to keep out of."""
+    out = []
+    for block in page.get_text("dict", sort=True)["blocks"]:
+        lines = block.get("lines", [])
+        if not lines:   # an image block: no text to bound a figure with
+            continue
+        text = "\n".join("".join(_unshift_span(s["text"]) if s["font"] in shifted else s["text"]
+                                 for s in line["spans"]) for line in lines) + "\n"
+        out.append((*block["bbox"], text, [tuple(line["bbox"]) for line in lines]))
+    return out
 
 
 def _clean(text: str) -> str:
@@ -47,6 +68,21 @@ def _is_stop(block) -> bool:
     """Running text, section headings and captions bound a figure."""
     text = _clean(block[4])
     return _is_body(block) or bool(_CAPTION.match(text)) or bool(_SECTION.match(text))
+
+
+def _stop_rects(block, shape) -> list[tuple[int, int, int, int]]:
+    """The pixel rectangles one stop block denies a figure: its lines, each grown down to
+    meet the next, so a column of text stays one solid wall and the dilation cannot creep
+    between the lines, while the gutter beside a short line stays free."""
+    lines = sorted(block[5] or [block[:4]], key=lambda r: r[1])
+    rects = []
+    for line, below in zip(lines, lines[1:] + [None]):
+        y1 = line[3]
+        if (below and 0 <= below[1] - line[3] < _LINE_GAP
+                and min(line[2], below[2]) > max(line[0], below[0])):
+            y1 = below[1]
+        rects.append(_px((line[0], line[1], line[2], y1), shape))
+    return rects
 
 
 def _ink(page):
@@ -99,9 +135,10 @@ def _sentence_text(blocks, x0: int, x1: int, y0: int, y1: int, shape) -> bool:
     for b in blocks:
         if len(b[4].split()) < 5 or _CAPTION.match(_clean(b[4])):
             continue
-        bx0, by0, bx1, by1 = _px(b, shape)
-        if x0 <= (bx0 + bx1) // 2 < x1 and by1 > y0 and by0 < y1:
-            return True
+        for line in (b[5] or [b[:4]]):   # by line: a wrapped block is centred nowhere
+            bx0, by0, bx1, by1 = _px(line, shape)
+            if x0 <= (bx0 + bx1) // 2 < x1 and by1 > y0 and by0 < y1:
+                return True
     return False
 
 
@@ -112,7 +149,8 @@ def _figure_box(ink, cap, blocks, page_rect) -> list[float]:
     from scipy import ndimage
 
     mask = ink.copy()
-    stops = [_px(b, mask.shape) for b in blocks if b[:4] != cap and _is_stop(b)]
+    stops = [r for b in blocks if b[:4] != cap and _is_stop(b)
+             for r in _stop_rects(b, mask.shape)]
     for x0, y0, x1, y1 in stops:
         mask[y0:y1, x0:x1] = False
     cx0, cy0, cx1, cy1 = _px(cap, mask.shape)
@@ -129,8 +167,8 @@ def _figure_box(ink, cap, blocks, page_rect) -> list[float]:
         # under their figures, so "above" wins unless "below" clearly has more
         text = np.zeros(mask.shape, bool)
         for b in blocks:
-            x0, y0, x1, y1 = _px(b, mask.shape)
-            text[y0:y1, x0:x1] = True
+            for x0, y0, x1, y1 in _stop_rects(b, mask.shape):
+                text[y0:y1, x0:x1] = True
         drawn = ~text[ys, xs]
         keep = ~below if (drawn & above).sum() * 1.5 >= (drawn & below).sum() else ~above
         ys, xs = ys[keep], xs[keep]
@@ -188,9 +226,9 @@ def extract_figures(pdf_path: Path, doc: SourceDoc) -> list[dict]:
         for page, text in zip(pdf, texts):
             kruti = indic and (looks_like_krutidev(text) or (kruti_doc and _low_devanagari(text)))
             blocks = []
-            for b in (unshifted_blocks(page, shifted) if shifted else page.get_text("blocks")):
+            for b in _blocks(page, shifted):
                 t = fix_symbol_font(b[4])
-                blocks.append((*b[:4], krutidev_to_unicode(t) if kruti else t))
+                blocks.append((*b[:4], krutidev_to_unicode(t) if kruti else t, b[5]))
             seen, ink = set(), None
             for b in blocks:
                 m = _CAPTION.match(_clean(b[4]))

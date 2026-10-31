@@ -177,6 +177,33 @@ def test_figure_box_covers_drawing_not_text(tmp_path):
     assert [f["number"] for f in figures_for_hits(fig_dir, [hit])] == ["6.3"]
 
 
+def test_figure_box_keeps_labels_a_wrapped_paragraph_overhangs(tmp_path):
+    """A paragraph that wraps around a figure has a block rectangle as wide as its widest
+    line, which reaches over the figure. Bounding the figure by that rectangle cut Class 10
+    Science Fig. 10.1 (the human eye) in half and left the worksheet without the cornea,
+    pupil and iris labels, so the figure is bounded by the paragraph's lines instead."""
+    pdf = tmp_path / "ncert/class10/english/science/xxsc1_2026-27/ch07.pdf"
+    pdf.parent.mkdir(parents=True)
+    doc = pymupdf.open()
+    page = doc.new_page()
+    para = ("Lantern cells store light during the day and release it slowly at night so "
+            "the plant glows softly in the dark. ") * 3
+    page.insert_textbox(pymupdf.Rect(50, 300, 330, 400), para, fontsize=11)   # beside it
+    page.insert_textbox(pymupdf.Rect(50, 397, 545, 460),                      # under it
+                        "The cell wall holds the lantern grains in place along the inner "
+                        "rim of the cell.", fontsize=11)
+    page.draw_rect(pymupdf.Rect(380, 290, 520, 380), color=(0, 0, 0), fill=(0.2, 0.5, 0.2))
+    page.insert_text((335, 330), "Rim", fontsize=9)    # label under the block's overhang
+    page.insert_text((380, 425), "Fig. 7.2 Lantern cell rim", fontsize=10)
+    page.insert_text((300, 800), "51", fontsize=10)
+    doc.save(pdf)
+
+    figs = extract_figures(pdf, parse_source_path(str(pdf.relative_to(tmp_path))))
+    x0, y0, x1, y1 = figs[0]["bbox"]
+    assert x0 <= 335 and x1 >= 520 and y0 <= 290      # label and drawing, whole width
+    assert x0 > 305                                    # but not the column of text
+
+
 def test_figures_ranked_by_question(tmp_path):
     from ncert_rag.figures import figures_path, write_figures
     doc = "ncert/class12/english/physics/x_2026-27/ch01"
