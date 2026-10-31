@@ -1,4 +1,5 @@
 """End-to-end test on a synthetic, invented chapter (no textbook content)."""
+import os
 from pathlib import Path
 
 import pymupdf
@@ -139,6 +140,38 @@ def test_ligature_codes_mapped_per_book():
     assert maps["a"] == {"Ï": "स्र"} and maps["b"] == {}   # two words cannot decide
     assert repair_glyphs("नदी का Ïोत", maps["c"] or maps["a"]) == "नदी का स्रोत"
     assert repair_glyphs("Ïoto naïve", maps["a"]) == "Ïoto naïve"   # Latin words untouched
+
+
+def test_the_embedder_turns_off_the_safetensors_conversion_thread(monkeypatch):
+    """transformers sees bge-m3's pytorch_model.bin, finds no safetensors beside it, and
+    starts a background thread that asks the hub's converter bot for one and downloads it
+    from the pull request it opens: 2.27 GB of a second copy of weights already on disk,
+    for a file this code never reads (`use_safetensors=False`).
+
+    It came back twice on a box that runs at 90% full and cannot be expanded -- once after
+    the cached `refs/refs/pr/130` was deleted, because resolving the PR writes the ref
+    back. Only the thread's own off switch stops it, and it is read from the environment.
+    """
+    import sys, types
+    import ncert_rag.embed as embed
+
+    seen = {}
+
+    class FakeST:
+        def __init__(self, model, **kw):
+            seen["model"], seen["kwargs"] = model, kw
+            seen["flag"] = os.environ.get("DISABLE_SAFETENSORS_CONVERSION")
+            self.device = types.SimpleNamespace(type="cpu")
+
+    monkeypatch.setitem(sys.modules, "sentence_transformers",
+                        types.SimpleNamespace(SentenceTransformer=FakeST))
+    monkeypatch.delenv("DISABLE_SAFETENSORS_CONVERSION", raising=False)
+    embed.get_embedder({"embedding": {"backend": "bge-m3", "model": "BAAI/bge-m3"}})
+
+    # set before the model is built, because transformers reads it as it loads
+    assert seen["flag"] == "1"
+    assert seen["kwargs"]["model_kwargs"] == {"use_safetensors": False}
+    assert seen["model"] == "BAAI/bge-m3"
 
 
 def test_inverse_trig_query_uses_book_notation():
