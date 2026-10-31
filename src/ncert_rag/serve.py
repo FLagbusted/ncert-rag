@@ -226,13 +226,14 @@ async function loadChapters() {
   } catch (e) { /* the lesson picker is a convenience; asking works without it */ }
 }
 
-/* The citation, with the page behind it one press away. */
-function sourceCard(s, out) {
-  const box = document.createElement("div"); box.className = "src";
-  const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = s.label;
+/* Buttons that open a printed page of the book, and a box to put it in. Shared by the
+   citation and by a figure: a crop answers "which diagram", and the page it was cut from
+   answers "what does the book say about it", which is the question a teacher is really
+   checking before standing in front of a class. */
+function pageToggle(docId, pages, label) {
   const row = document.createElement("div"); row.className = "row";
   const shown = document.createElement("div"); shown.className = "pagebox";
-  for (const p of s.pages || []) {
+  for (const p of pages || []) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = "See page " + p;
     b.setAttribute("aria-pressed", "false");
@@ -244,13 +245,21 @@ function sourceCard(s, out) {
       if (was) return;                      // pressing it again puts the page away
       b.setAttribute("aria-pressed", "true");
       const img = document.createElement("img");
-      img.loading = "lazy"; img.alt = "Page " + p + " of " + s.label;
-      img.src = "page?doc=" + encodeURIComponent(s.doc_id) + "&page=" + encodeURIComponent(p);
+      img.loading = "lazy"; img.alt = "Page " + p + " of " + label;
+      img.src = "page?doc=" + encodeURIComponent(docId) + "&page=" + encodeURIComponent(p);
       img.onerror = () => { shown.textContent = "That page could not be opened."; };
       shown.append(img);
     };
     row.append(b);
   }
+  return { row, shown };
+}
+
+/* The citation, with the page behind it one press away. */
+function sourceCard(s, out) {
+  const box = document.createElement("div"); box.className = "src";
+  const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = s.label;
+  const { row, shown } = pageToggle(s.doc_id, s.pages, s.label);
   box.append(lbl, row, shown); out.append(box);
 }
 
@@ -348,7 +357,14 @@ async function run(task) {
       img.src = "figure?doc=" + encodeURIComponent(f.doc_id) + "&number=" + encodeURIComponent(f.number);
       const cap = document.createElement("figcaption");
       cap.textContent = "Fig. " + f.number + " " + f.caption + " — " + f.where;
-      fig.append(img, cap); out.append(fig);
+      fig.append(img, cap);
+      /* the page the figure was cut from: a crop loses the paragraph beside it, which is
+         where the book explains the thing the diagram shows */
+      if (f.doc_id && f.page) {
+        const { row, shown } = pageToggle(f.doc_id, [f.page], "Fig. " + f.number);
+        fig.append(row, shown);
+      }
+      out.append(fig);
     }
 
     const acts = document.createElement("div"); acts.className = "acts";
