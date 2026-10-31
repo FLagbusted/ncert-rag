@@ -243,8 +243,17 @@ def cmd_eval(args):
     settings, tenant, _ = _ctx(args)
     idx, emb = Index.load(tenant.dir("index")), get_embedder(settings)
     llm = get_llm(settings) if args.answers else None
-    total = hits = fig_total = fig_hits = 0
+    total = hits = fig_total = fig_hits = failed = 0
     outcomes, records, quoted = Counter(), [], 0
+    # Answers are streamed to the file as they are produced, not written at the end. An
+    # eval is over an hour of the box's life, and the first version lost 216 finished
+    # answers because question 217 timed out.
+    answers_file = None
+    if llm:
+        out_dir = tenant.dir("outputs")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_file = out_dir / f"eval-answers-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
+        answers_file = open(out_file, "w", encoding="utf-8")
     shows = lambda hs, g: any(f["number"] == g["expected_figure"]
                               for f in figures_for_hits(tenant.dir("figures"), hs,
                                                          question=g["question"]))
@@ -265,8 +274,19 @@ def cmd_eval(args):
                 if not fig_ok:
                     print(f"  figure miss: Fig. {g['expected_figure']} for {g['question'][:50]}")
             if llm:
-                out = answer_with_figures(g["question"], res, llm, settings,
-                                          tenant.dir("figures"), tenant.dir("sources"))
+                try:
+                    out = answer_with_figures(g["question"], res, llm, settings,
+                                              tenant.dir("figures"), tenant.dir("sources"))
+                except Exception as e:      # one slow or broken answer, not the whole run
+                    failed += 1
+                    outcomes["error"] += 1
+                    rec = {**g, "outcome": "error", "error": f"{type(e).__name__}: {e}"}
+                    records.append(rec)
+                    answers_file.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    answers_file.flush()
+                    print(f"  {'error':12s} {g['question'][:60]}  ({type(e).__name__})",
+                          flush=True)
+                    continue
                 cited = [r for r in res if any(c.endswith(citation_label(r)) for c in out["citations"])]
                 outcome = ("guarded" if out["guarded"] else
                            "not_covered" if not out["citations"] else
@@ -280,9 +300,12 @@ def cmd_eval(args):
                     # the figures the reader is shown, not a wider set the eval computes
                     fig = any(f["number"] == g["expected_figure"] for f in out["figures"])
                     fig_total, fig_hits = fig_total + 1, fig_hits + fig
-                records.append({**g, "outcome": outcome, "quoted": out["quoted"],
-                                "answer": out["answer"], "read_figures": out["read_figures"],
-                                "citations": out["citations"], "figure_shown": fig})
+                rec = {**g, "outcome": outcome, "quoted": out["quoted"],
+                       "answer": out["answer"], "read_figures": out["read_figures"],
+                       "citations": out["citations"], "figure_shown": fig}
+                records.append(rec)
+                answers_file.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                answers_file.flush()      # the next question may be the one that dies
                 print(f"  {outcome:12s} {g['question'][:60]}"
                       + (f"  (read {', '.join(out['read_figures'])})"
                          if out["read_figures"] else ""), flush=True)
@@ -292,15 +315,14 @@ def cmd_eval(args):
     if fig_total:
         print(f"expected figure shown: {fig_hits}/{fig_total} = {fig_hits / fig_total:.2%}")
     if llm:
-        out_dir = tenant.dir("outputs")
-        out_dir.mkdir(parents=True, exist_ok=True)
-        out_file = out_dir / f"eval-answers-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
-        out_file.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records),
-                            encoding="utf-8")
+        answers_file.close()
         n = sum(outcomes.values())
         right = outcomes["cites_gold"] + outcomes["cites_answering"]
         print("answers: " + ", ".join(f"{k} {v}" for k, v in outcomes.most_common())
               + f" (of {n}; {quoted} quote the book)")
+        if failed:
+            print(f"{failed} question(s) failed outright and are counted as errors, not "
+                  f"as wrong answers; they are in the file with their exception")
         print(f"cite a passage that answers the question: {right}/{n} = {right / max(1, n):.2%}"
               f" (cites_answering = a page the gold does not list but which holds every "
               f"anchor term)")

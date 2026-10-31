@@ -31,6 +31,11 @@ llm:
   # inside the diagram). num_gpu: 0 reads it on the CPU because the Jetson CUDA build
   # cannot encode an image on the GPU at all; drop this line on a desktop GPU box.
   vision_options: {num_gpu: 0}
+  # A text answer takes ~12 s; reading a figure on the CPU takes 233-294 s measured, so
+  # the two calls get separate budgets. A 218-question eval once died on question 217
+  # because one figure read exceeded a flat 300 s on a loaded box.
+  timeout_seconds: 300
+  vision_timeout_seconds: 1200
 
 copy_guard:
   # reject generated text that shares this many consecutive words with the source

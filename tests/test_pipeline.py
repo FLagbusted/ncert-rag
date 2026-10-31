@@ -143,6 +143,51 @@ def test_ligature_codes_mapped_per_book():
     assert repair_glyphs("Ïoto naïve", maps["a"]) == "Ïoto naïve"   # Latin words untouched
 
 
+def test_an_eval_survives_one_failed_question_and_keeps_the_answers(tenant, capsys,
+                                                                     monkeypatch, tmp_path):
+    """A 218-question eval is over an hour of the box's life. The first version held every
+    answer in memory and wrote the file at the end, so when question 217 timed out against
+    Ollama the run died and took 216 finished answers with it."""
+    from ncert_rag import cli
+    from ncert_rag.llm import EchoLLM
+
+    ingest(tenant, SETTINGS, ALLOW, log=lambda *_: None)
+    gold = tmp_path / "gold.jsonl"
+    rows = [{"question": "What is lumorin?", "class": 10, "subject": "science",
+             "medium": "english", "book_code": "xxsc1", "chapter": 6, "expected_pages": [42]},
+            {"question": "BOOM", "class": 10, "subject": "science", "medium": "english",
+             "book_code": "xxsc1", "chapter": 6, "expected_pages": [42]},
+            {"question": "What are lantern cells?", "class": 10, "subject": "science",
+             "medium": "english", "book_code": "xxsc1", "chapter": 6, "expected_pages": [42]}]
+    gold.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+
+    real = cli.answer_with_figures
+
+    def flaky(question, *a, **kw):
+        if question == "BOOM":
+            raise TimeoutError("timed out")       # exactly how the real run died
+        return real(question, *a, **kw)
+
+    monkeypatch.setattr(cli, "answer_with_figures", flaky)
+    monkeypatch.setattr(cli, "get_llm", lambda settings: EchoLLM())
+    monkeypatch.setattr(cli, "_ctx", lambda args: (SETTINGS, tenant, {}))
+
+    assert cli.main(["eval", "--tenant", "test-school", "--gold", str(gold),
+                     "-k", "5", "--answers"]) == 0
+    out = capsys.readouterr().out
+    assert "error" in out and "1 question(s) failed outright" in out
+
+    written = sorted(tenant.dir("outputs").glob("eval-answers-*.jsonl"))
+    assert len(written) == 1
+    recs = [json.loads(l) for l in written[0].read_text(encoding="utf-8").splitlines() if l]
+    # all three are on disk: the two that worked and the one that blew up, with its reason
+    assert len(recs) == 3
+    assert [r["question"] for r in recs] == [r["question"] for r in rows]
+    boom = next(r for r in recs if r["question"] == "BOOM")
+    assert boom["outcome"] == "error" and "TimeoutError" in boom["error"]
+    assert all(r["outcome"] != "error" for r in recs if r["question"] != "BOOM")
+
+
 def test_flags_reads_back_what_teachers_reported(tenant, capsys, monkeypatch):
     """The server only ever appends to flagged.jsonl. Until this command there was nothing
     that read it, so a teacher reporting a wrong answer reported it to nobody."""

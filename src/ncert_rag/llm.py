@@ -55,8 +55,14 @@ class OllamaLLM:
     """Local model for fully on-prem deployments (no text leaves the school)."""
 
     def __init__(self, url: str, model: str, num_ctx: int = 16384, temperature: float = 0.3,
-                 think: bool = False, vision_options: dict | None = None):
+                 think: bool = False, vision_options: dict | None = None,
+                 timeout: int = 300, vision_timeout: int = 1200):
         self.url, self.model, self.think = url.rstrip("/"), model, think
+        # A text answer takes ~12 s. Reading a figure on the CPU takes 233-294 s measured,
+        # which a flat 300 s budget only just covers -- and did not cover on a loaded box:
+        # a 218-question eval died on question 217 with a read timeout, discarding an hour.
+        # So the two calls get separate budgets, and the slow one is generous.
+        self.timeout, self.vision_timeout = timeout, vision_timeout
         # Ollama's default context is small and silently truncates long source lists
         self.options = {"num_ctx": num_ctx, "temperature": temperature}
         # The Jetson CUDA build cannot run the vision encoder on the GPU at all: clip_encode
@@ -99,7 +105,8 @@ class OllamaLLM:
                                         message], **request}).encode()
         req = urllib.request.Request(f"{self.url}/api/chat", body,
                                      {"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=300) as r:
+        with urllib.request.urlopen(
+                req, timeout=self.vision_timeout if images else self.timeout) as r:
             return json.loads(r.read())["message"]["content"]
 
 
@@ -112,5 +119,6 @@ def get_llm(settings: dict):
         return OllamaLLM(cfg.get("ollama_url", "http://localhost:11434"),
                          cfg.get("ollama_model", "gemma4:12b"), cfg.get("num_ctx", 16384),
                          cfg.get("temperature", 0.3), cfg.get("think", False),
-                         cfg.get("vision_options"))
+                         cfg.get("vision_options"), cfg.get("timeout_seconds", 300),
+                         cfg.get("vision_timeout_seconds", 1200))
     return EchoLLM()
