@@ -147,6 +147,32 @@ def test_inverse_trig_query_uses_book_notation():
     assert normalize_math("Is sine positive? inverse proportion") == "Is sine positive? inverse proportion"
 
 
+def test_inverse_trig_query_accepts_how_students_write_it():
+    """A student types "sin inv x" or "atan x"; NCERT prints "sin–1 x". Each spelling below
+    missed Ch. 2 Inverse Trigonometric Functions and landed in Ch. 7 Integrals."""
+    assert normalize_math("what is sin inv x") == "what is sin–1 x"
+    assert normalize_math("cos inv of x") == "cos–1 of x"
+    assert normalize_math("tan inv. x") == "tan–1 x"
+    assert normalize_math("value of asin x") == "value of sin–1 x"
+    assert normalize_math("atan 1 and acos 0") == "tan–1 1 and cos–1 0"
+    assert normalize_math("sin power -1 x") == "sin–1 x"
+    assert normalize_math("sin to the power -1") == "sin–1"
+    assert normalize_math("cos raised to -1 x") == "cos–1 x"
+    assert normalize_math("sin**-1 x") == "sin–1 x"
+    assert normalize_math("csc inverse x") == "cosec–1 x"
+    assert normalize_math("cosec x and csc x") == "cosec x and cosec x"
+    # the argument is the student's, not ours: stripping it measured as a wash
+    assert normalize_math("principal value of sin–1 20") == "principal value of sin–1 20"
+
+
+def test_a_word_that_merely_starts_with_a_is_not_an_inverse_function():
+    """"\ba(sin|cos|...)\b" is one typo away from eating ordinary prose."""
+    for untouched in ("asinine argument", "the ascent of sap", "a sine wave",
+                      "inverse proportion in physics", "arc of a circle",
+                      "evaluate sin 30 degrees", "asset turnover ratio"):
+        assert normalize_math(untouched) == untouched
+
+
 def test_figure_box_covers_drawing_not_text(tmp_path):
     pdf = tmp_path / "ncert/class10/english/science/xxsc1_2026-27/ch06.pdf"
     pdf.parent.mkdir(parents=True)

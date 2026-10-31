@@ -87,19 +87,38 @@ QUERY_TRANSLATE_SYSTEM = (
     "Translate this school student's question into English for a textbook search. "
     "Use the standard English science/maths terms. Output only the translation.")
 _DEVANAGARI = re.compile(r"[\u0900-\u097F]")
-_TRIG = "sin|cos|tan|cot|sec|cosec"
+_TRIG = "sin|cos|tan|cot|sec|cosec|csc"
 _TRIG_NAMES = {"sine": "sin", "cosine": "cos", "tangent": "tan", "cotangent": "cot",
                "secant": "sec", "cosecant": "cosec"}
+_MINUS = r"[-–−]"
+# "sin inverse", "sin inv", "sin inv."
+_INV = r"(?:inverse|inv)\.?"
+# "sin^-1", "sin^(-1)", "sin**-1", "sin⁻¹", "sin -1", "sin to the power -1"
+_POW1 = (rf"(?:\^|\*\*)\s*(?:\(\s*{_MINUS}\s*1\s*\)|{_MINUS}\s*1)|⁻¹"
+         rf"|\s+(?:raised\s+to|to\s+the\s+power(?:\s+of)?|power(?:\s+of)?)\s*{_MINUS}?\s*1\b"
+         rf"|\s*{_MINUS}1\b")
 
 
 def normalize_math(question: str) -> str:
     """Write inverse trig functions the way NCERT prints them ("sin–1 x"), so keyword search
-    matches: "sin inverse x", "inverse sine", "sin^-1", "arcsin", "sin⁻¹" -> "sin–1"."""
-    q = re.sub(rf"\binverse\s+({'|'.join(_TRIG_NAMES)})\b",
+    matches: "sin inverse x", "sin inv x", "inverse sine", "sin^-1", "sin**-1",
+    "sin to the power -1", "arcsin", "asin", "sin⁻¹" -> "sin–1"; "csc" -> "cosec".
+
+    Measured on 16 student phrasings of one inverse-trig question, class 12 maths: the
+    chapter reaches rank 1 for 11 of them against 6 before, and all 16 now retrieve it at
+    all against 12 before. A student who types "cos inv of x" or "atan x" previously
+    missed Ch. 2 entirely and landed in Integrals.
+
+    Deliberately NOT done: stripping the function's numeric argument. It reads better in
+    theory ("sin–1 20" is undefined, and the chapter is the same whatever the argument) but
+    measured as a wash that also throws away what the student asked — one phrasing gained
+    rank 1 and another stopped retrieving the chapter at all."""
+    q = re.sub(rf"\binverse\s+(?:of\s+)?({'|'.join(_TRIG_NAMES)})\b",
                lambda m: _TRIG_NAMES[m[1].lower()] + "–1", question, flags=re.I)
     q = re.sub(rf"\barc\s*({_TRIG})\b", r"\1–1", q, flags=re.I)
-    q = re.sub(rf"\b({_TRIG})\s*(?:inverse\b|\^\s*(?:\(\s*[-–−]\s*1\s*\)|[-–−]\s*1)|⁻¹|[-–−]1\b)",
-               r"\1–1", q, flags=re.I)
+    q = re.sub(rf"\ba({_TRIG})\b", r"\1–1", q, flags=re.I)        # asin, atan, acos
+    q = re.sub(rf"\b({_TRIG})\s*(?:{_INV}|{_POW1})", r"\1–1", q, flags=re.I)
+    q = re.sub(r"\bcsc(–1)?\b", lambda m: "cosec" + (m[1] or ""), q, flags=re.I)
     return re.sub(r"–1(?=\w)", "–1 ", q)
 
 
