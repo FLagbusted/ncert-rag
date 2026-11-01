@@ -91,6 +91,30 @@ def test_walkman_ru_and_double_quote():
     assert krutidev_to_unicode("^^osn** osQ fiQj") == "‘‘वेद’’ के फिर"
 
 
+def test_kruti_dev_codes_read_off_the_printed_page():
+    """Codes the first mapping missed, each checked against the line the book prints.
+    ह्रास (depreciation) and the abbreviation sign are the two that damaged most text;
+    ङ was dropped altogether, which also emptied the "(ङ)" label of every fifth exercise."""
+    from ncert_rag.krutidev import krutidev_to_unicode as k
+
+    assert k("ewY; ßkl") == "मूल्य ह्रास"
+    assert k("izú iqú ,ú oú") == "प्र॰ पु॰ ए॰ व॰"        # प्रथम पुरुष एकवचन
+    assert k("bZñiwñ") == "ई॰पू॰" and k("#ñ") == "रु॰"
+    assert k("(Ä)") == "(ङ)" and k("vÕ;Ä~xkj") == "अय्यङ्गार"
+    assert k("vÄï") == "अङ्क" and k("fujgÄïkj%") == "निरहङ्कारः"
+    assert k("lÄõhra") == "सङ्गीतं" and k("vkfyÄõu") == "आलिङ्गन"
+    assert k("eÕ;so") == "मय्येव" and k("'kÕ;k") == "शय्या"
+
+
+def test_multiplication_sign_is_only_a_conjunct_inside_a_word():
+    """× is two glyphs in one code: ञ् in the Sanskrit books ("i×pe" = पञ्चम) and the
+    multiplication sign the physics books print. Only the first sits between letters."""
+    from ncert_rag.krutidev import krutidev_to_unicode as k
+
+    assert k("i×pe") == "पञ्चम" and k("ir×tfy") == "पतञ्जलि"
+    assert "×" in k("9.46 × 1012") and "ञ" not in k("9.46 × 1012")
+
+
 def test_printed_pages_follow_chapter_offset():
     from ncert_rag.extract import fill_printed_pages
     pages = lambda nums: [{"pdf_page": i, "printed_page": n} for i, n in enumerate(nums, 1)]
