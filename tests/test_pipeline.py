@@ -383,6 +383,70 @@ def test_figure_box_keeps_labels_a_wrapped_paragraph_overhangs(tmp_path):
     assert x0 > 305                                    # but not the column of text
 
 
+def test_figure_box_survives_two_labels_pymupdf_calls_one_block(tmp_path):
+    """Two short labels printed at either end of a figure come back from pymupdf as ONE
+    text block, and a block counted by its total words looked like a sentence: the figure
+    was denied the column it stands in and the crop collapsed onto its own caption, which
+    is what five of twenty sampled crops turned out to be. Each line is three words, so
+    counting words by line keeps the figure."""
+    pdf = tmp_path / "ncert/class12/english/chemistry/xxch1_2026-27/ch02.pdf"
+    pdf.parent.mkdir(parents=True)
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_textbox(pymupdf.Rect(50, 120, 540, 260),
+                        "Two simple designs of the cell are shown below. Each is filled "
+                        "with the solution under test and the electrodes are coated. " * 2,
+                        fontsize=11)
+    page.draw_rect(pymupdf.Rect(170, 300, 300, 400), color=(0, 0, 0), fill=(0.3, 0.6, 0.9))
+    page.draw_rect(pymupdf.Rect(314, 300, 470, 400), color=(0, 0, 0), fill=(0.3, 0.6, 0.9))
+    # the pair pymupdf merges: same baseline, far apart, three words each
+    page.insert_text((170, 412), "Platinized Pt electrode", fontsize=8)
+    page.insert_text((330, 411), "Platinized Pt electrode", fontsize=8)
+    page.insert_textbox(pymupdf.Rect(42, 432, 165, 510),       # caption in the margin
+                        "Fig. 2.4 Two different types of conductivity cells.", fontsize=9)
+    page.insert_textbox(pymupdf.Rect(50, 530, 540, 620),
+                        "Basically it consists of two platinum electrodes coated with "
+                        "platinum black deposited on the electrodes. " * 2, fontsize=11)
+    page.insert_text((300, 800), "43", fontsize=10)
+    doc.save(pdf)
+
+    figs = extract_figures(pdf, parse_source_path(str(pdf.relative_to(tmp_path))))
+    x0, y0, x1, y1 = figs[0]["bbox"]
+    assert x1 >= 470 and y0 <= 300        # the drawings, not the caption alone
+    assert not figs[0]["whole_page"]
+
+
+def test_a_caption_printed_clear_of_its_figure_still_finds_it(tmp_path):
+    """Class 11 Physics prints `Fig. 6.20 (b)` half an inch below the rod it names, and
+    nothing was within reach of the caption, so the box collapsed onto the caption and the
+    crop was a strip of type. The second reach is vertical only: a caption stands over or
+    under what it names, never across the gutter from it."""
+    pdf = tmp_path / "ncert/class11/english/physics/xxph1_2026-27/ch06.pdf"
+    pdf.parent.mkdir(parents=True)
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_textbox(pymupdf.Rect(50, 100, 280, 240),
+                        "A rod of negligible mass carries equal and opposite forces at "
+                        "its two ends, as the figure beside this paragraph shows. " * 2,
+                        fontsize=11)
+    page.draw_rect(pymupdf.Rect(390, 120, 540, 128), color=(0, 0, 0), fill=(0.4, 0.4, 0.4))
+    page.draw_line(pymupdf.Point(390, 128), pymupdf.Point(390, 160))   # the arrows
+    page.draw_line(pymupdf.Point(540, 120), pymupdf.Point(540, 110))
+    page.insert_text((382, 115), "A", fontsize=9)
+    page.insert_text((542, 138), "B", fontsize=9)
+    page.insert_text((390, 215), "Fig. 6.20 (b)", fontsize=9)   # 50 pt clear of the rod
+    page.insert_textbox(pymupdf.Rect(330, 300, 560, 420),
+                        "The force at B is reversed, so the rod is in translational "
+                        "equilibrium but not in rotational equilibrium. " * 2, fontsize=11)
+    page.insert_text((300, 800), "110", fontsize=10)
+    doc.save(pdf)
+
+    figs = extract_figures(pdf, parse_source_path(str(pdf.relative_to(tmp_path))))
+    x0, y0, x1, y1 = figs[0]["bbox"]
+    assert y0 <= 122 and x1 >= 540          # the rod 45 pt up, not the caption alone
+    assert x0 > 280                          # and not the paragraph in the next column
+
+
 def test_figures_ranked_by_question(tmp_path):
     from ncert_rag.figures import figures_path, write_figures
     doc = "ncert/class12/english/physics/x_2026-27/ch01"

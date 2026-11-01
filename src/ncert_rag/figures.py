@@ -31,11 +31,13 @@ _GAP = 8            # px: parts of one figure lie at most this far apart (16 pt)
 _HEADER, _FOOTER = 0.12, 0.93   # page-height fractions: running header / footer art
 _WHOLE_PAGE = 0.55  # box/page area above which the figure is shown as the whole page
 _LINE_GAP = 12      # pt: lines this close belong to one wall of text
+_SENTENCE_WORDS = 5  # words in ONE line: fewer is a figure's own label, not prose
+_FAR_GAP = 32       # px: second reach (64 pt up or down) when nothing touches the caption
 
 
 def _blocks(page, shifted: set[str]) -> list[tuple]:
-    """Text blocks as `(x0, y0, x1, y1, text, lines)`, `lines` being the rectangles of the
-    block's own lines, with the spans of glyph-index fonts shifted back.
+    """Text blocks as `(x0, y0, x1, y1, text, lines)`, `lines` being the block's own lines
+    as `(x0, y0, x1, y1, text)`, with the spans of glyph-index fonts shifted back.
 
     A block's rectangle is the union of its lines, so a paragraph that wraps around a
     figure claims the figure's column as well: on the first page of Class 10 Science
@@ -47,9 +49,10 @@ def _blocks(page, shifted: set[str]) -> list[tuple]:
         lines = block.get("lines", [])
         if not lines:   # an image block: no text to bound a figure with
             continue
-        text = "\n".join("".join(_unshift_span(s["text"]) if s["font"] in shifted else s["text"]
-                                 for s in line["spans"]) for line in lines) + "\n"
-        out.append((*block["bbox"], text, [tuple(line["bbox"]) for line in lines]))
+        texts = ["".join(_unshift_span(s["text"]) if s["font"] in shifted else s["text"]
+                         for s in line["spans"]) for line in lines]
+        out.append((*block["bbox"], "\n".join(texts) + "\n",
+                    [(*line["bbox"], t) for line, t in zip(lines, texts)]))
     return out
 
 
@@ -130,16 +133,76 @@ def _px(r, shape) -> tuple[int, int, int, int]:
             min(w, int(r[2] * _ZOOM) + 1), min(h, int(r[3] * _ZOOM) + 1))
 
 
+def _beside_each_other(lines) -> bool:
+    """Do these lines stand side by side rather than stack into a column?
+
+    pymupdf returns text printed at opposite ends of a figure as ONE block: the two
+    `Platinized Pt electrode` labels under Class 12 Chemistry Fig. 2.4 are 240 pt apart
+    and come back as a single six-word block. Nothing that shares a column is treated
+    this way, so a paragraph, a bullet list and an overprinted running head are all
+    still judged on the whole block."""
+    if len(lines) < 2:
+        return False
+    spans = sorted((line[0], line[2]) for line in lines)
+    end = spans[0][1]
+    for sx0, sx1 in spans[1:]:
+        if sx0 < end:       # two lines share a column: prose, not a row of labels
+            return False
+        end = max(end, sx1)
+    return True
+
+
 def _sentence_text(blocks, x0: int, x1: int, y0: int, y1: int, shape) -> bool:
-    """Is there sentence-like text (not a figure label) centred in this pixel range?"""
+    """Is there sentence-like text (not a figure label) centred in this pixel range?
+
+    A block of labels pymupdf merged out of separate ends of a figure is counted line by
+    line, because there the word count and the geometry have to describe the same thing:
+    six words spread over two three-word labels read as a sentence and denied Fig. 2.4
+    the column its two cells stand in, leaving a crop of the caption alone. Everything
+    else is counted on the block, as before -- including a running head the book prints
+    in fake bold, whose five overprinted copies of four words are what bounds a figure
+    against the decorated margin of a geography page."""
     for b in blocks:
-        if len(b[4].split()) < 5 or _CAPTION.match(_clean(b[4])):
+        if _CAPTION.match(_clean(b[4])):
             continue
-        for line in (b[5] or [b[:4]]):   # by line: a wrapped block is centred nowhere
+        lines = b[5] or [(*b[:4], b[4])]
+        by_line = _beside_each_other(lines)
+        if not by_line and len(b[4].split()) < _SENTENCE_WORDS:
+            continue
+        for line in lines:   # by line: a wrapped block is centred nowhere
+            if by_line and len(line[4].split()) < _SENTENCE_WORDS:
+                continue
             bx0, by0, bx1, by1 = _px(line, shape)
             if x0 <= (bx0 + bx1) // 2 < x1 and by1 > y0 and by0 < y1:
                 return True
     return False
+
+
+def _attached(mask, stops, cap_px, gap: int, reach: int | None = None):
+    """Pixels of `mask` joined to the caption when ink within `gap` is treated as one
+    figure. Stop rectangles are holes: the search never bridges across running text.
+
+    `reach` makes the join vertical: ink that far above or below counts as the same
+    figure, while sideways it still has to be within `gap`. A caption sits over or under
+    what it names, never across the gutter from it."""
+    import numpy as np
+    from scipy import ndimage
+
+    joined = ndimage.binary_dilation(
+        mask, np.ones((2 * (reach or gap) + 1, 2 * gap + 1), bool))
+    for x0, y0, x1, y1 in stops:    # joining ink never bridges across them
+        joined[y0:y1, x0:x1] = False
+    labels, _ = ndimage.label(joined)
+    cx0, cy0, cx1, cy1 = cap_px
+    seed = set(np.unique(labels[cy0:cy1, cx0:cx1])) - {0}
+    return np.nonzero(mask & np.isin(labels, list(seed)))
+
+
+def _reaches_past(ys, xs, cap_px) -> bool:
+    """Did the search find anything that is not the caption's own type?"""
+    cx0, cy0, cx1, cy1 = cap_px
+    return bool(len(ys)) and bool((
+        (xs < cx0) | (xs >= cx1) | (ys < cy0) | (ys >= cy1)).any())
 
 
 def _figure_box(ink, cap, blocks, page_rect) -> list[float]:
@@ -155,12 +218,15 @@ def _figure_box(ink, cap, blocks, page_rect) -> list[float]:
         mask[y0:y1, x0:x1] = False
     cx0, cy0, cx1, cy1 = _px(cap, mask.shape)
     mask[cy0:cy1, cx0:cx1] = True   # the caption seeds the search
-    joined = ndimage.binary_dilation(mask, np.ones((2 * _GAP + 1,) * 2, bool))
-    for x0, y0, x1, y1 in stops:    # joining ink never bridges across them
-        joined[y0:y1, x0:x1] = False
-    labels, _ = ndimage.label(joined)
-    seed = set(np.unique(labels[cy0:cy1, cx0:cx1])) - {0}
-    ys, xs = np.nonzero(mask & np.isin(labels, list(seed)))
+    ys, xs = _attached(mask, stops, (cx0, cy0, cx1, cy1), _GAP)
+    if not _reaches_past(ys, xs, (cx0, cy0, cx1, cy1)):
+        # Nothing within reach of the caption: Class 11 Physics prints `Fig. 6.20 (b)`
+        # half an inch under the rod it names, and a crop of the caption alone is no use
+        # to anyone. Reach further, once, rather than hand back a strip of type. Running
+        # text still stops the search, so the further reach crosses white paper only.
+        far_ys, far_xs = _attached(mask, stops, (cx0, cy0, cx1, cy1), _GAP, reach=_FAR_GAP)
+        if _reaches_past(far_ys, far_xs, (cx0, cy0, cx1, cy1)):
+            ys, xs = far_ys, far_xs
     above, below = ys < cy0 - 1, ys >= cy1 + 1
     if above.any() or below.any():
         # the figure is on the side with more drawn (non-text) ink; NCERT captions sit
