@@ -127,7 +127,7 @@
 {"question": "What is memory in psychology?", "class": 11, "subject": "psychology", "medium": "english", "anchors": ["sensory memory"]}
 {"question": "What is an algorithm?", "class": 11, "subject": "computer-science", "medium": "english", "anchors": ["algorithm"], "section": "Why do we need an Algorithm"}
 {"question": "What is a list in Python?", "class": 11, "subject": "computer-science", "medium": "english", "anchors": ["list"], "section": "Introduction to List"}
-{"question": "What is recombinant DNA?", "class": 11, "subject": "biotechnology", "medium": "english", "anchors": ["recombinant DNA"]}
+{"question": "What is recombinant DNA?", "class": 11, "subject": "biotechnology", "medium": "english", "anchors": ["cut and join different pieces"]}
 {"question": "What is an electric dipole?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["electric dipole"]}
 {"question": "What is Kirchhoff's junction rule?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["junction rule"]}
 {"question": "What is the Biot-Savart law?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Biot-Savart"]}
@@ -158,7 +158,7 @@
 {"question": "What was the Great Bath at Mohenjodaro?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Great Bath"]}
 {"question": "Who were the Mahajanapadas?", "class": 12, "subject": "history", "medium": "english", "anchors": ["mahajanapadas"]}
 {"question": "How was the Constituent Assembly formed?", "class": 12, "subject": "history", "medium": "english", "anchors": ["Constituent Assembly"]}
-{"question": "What was the Cold War?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["Cold War", "superpower"]}
+{"question": "What was the Cold War?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["military confrontation at the global level"]}
 {"question": "What is the European Union?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["European Union"]}
 {"question": "What happened during the Emergency in 1975?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["Emergency"]}
 {"question": "What is the multiplier in macroeconomics?", "class": 12, "subject": "economics", "medium": "english", "anchors": ["multiplier"], "section": "Multiplier Mechanism"}
@@ -188,7 +188,7 @@
 {"question": "द्विनिषेचन क्या है?", "class": 12, "subject": "biology", "medium": "hindi", "anchors": ["द्वि-निषेचन"]}
 {"question": "आव्यूह का व्युत्क्रम क्या है?", "class": 12, "subject": "maths", "medium": "hindi", "anchors": ["व्युत्क्रम"], "section": "व्युत्क्रमणीय आव्यूह"}
 {"question": "अल-बिरूनी ने जाति व्यवस्था के बारे में क्या लिखा?", "class": 12, "subject": "history", "medium": "hindi", "anchors": ["अल-बिरूनी"]}
-{"question": "शीत युद्ध क्या था?", "class": 12, "subject": "political-science", "medium": "hindi", "anchors": ["शीतयुद्ध", "महाशक्ति"]}
+{"question": "शीत युद्ध क्या था?", "class": 12, "subject": "political-science", "medium": "hindi", "anchors": ["आर्थिक, राजनीतिक और सैन्य टकराव"]}
 {"question": "विद्यास्थानानि कति सन्ति?", "class": 12, "subject": "sanskrit", "medium": "sanskrit", "anchors": ["विद्यास्थान"]}
 {"question": "Draw the magnetic field lines around a bar magnet.", "class": 10, "subject": "science", "medium": "english", "anchors": ["bar magnet", "field lines"], "figure": "Field lines around a bar magnet"}
 {"question": "How is myopia corrected? Show with a ray diagram.", "class": 10, "subject": "science", "medium": "english", "anchors": ["myopia", "concave lens"], "figure": "correction for myopia"}
