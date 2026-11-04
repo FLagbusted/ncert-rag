@@ -84,6 +84,7 @@ guard cells, which swell to open the pore when water flows into them and shrink 
 ./rag paper --tenant school --blueprint config/blueprints/class10_unit_test.yaml --chapters 6 7
 ./rag eval  --tenant school --gold eval/gold/10_science_english.jsonl -k 5   # needs a gold file
 ./rag flags --tenant school                      # answers teachers reported wrong
+./rag coverage --tenant school                   # what the books did not answer
 ```
 
 Answers also list the book's own figures for the question: those on the cited pages first,
@@ -106,7 +107,7 @@ Figures:
 
 ```bash
 ./rag serve --tenant school                 # http://127.0.0.1:8000
-./rag serve --tenant school --host 0.0.0.0   # the staffroom LAN; there is no authentication
+./rag serve --tenant school --host 0.0.0.0   # the staffroom LAN; teachers do not sign in
 ```
 
 A cold `rag ask` spends ~9 s loading the index and ~15 s loading the embedder before the
@@ -121,6 +122,36 @@ beyond the engine; keep it on the LAN, not the internet.
 Teachers are not asked to sign in. That is a decision (DECISIONS 37): a box that holds no
 accounts and stores no personal data stays outside the DPDP Act, and the worksheet a
 teacher is building lives in their own browser, never on the server.
+
+### The admin surface (one secret per box)
+
+```bash
+./rag admin-secret --tenant school               # prints the secret once; stores only its hash
+./rag serve --tenant school --host 0.0.0.0 \
+            --admin --origin http://<lan-ip>:8000   # mounts /admin
+./rag coverage --tenant school                   # the same report, without a server
+```
+
+Without `--admin` every `/admin` path is a 404, which is how the box ships. With it,
+`/admin` shows **what the books did not answer** (built from the questions the server
+abstained on), the answers teachers reported wrong, and this box's state — index age,
+chunk and figure counts, log sizes. One button archives both logs into `outputs/` and
+empties them; nothing else on the box can be changed from a browser. An index rebuild is
+deliberately *not* there: it is a 1.5-hour job that would hold the GPU and the index the
+teachers are using, so it stays `./rag reindex` at the box.
+
+The secret is one per box, not one per person — a user table is the one thing that would
+put a box holding no personal data back inside the DPDP Act. There is no recovery path
+other than `--rotate`, by design. The gate is `scrypt` (n=2^17, ~0.6 s), an opaque session
+cookie (`Path=/admin; HttpOnly; SameSite=Strict`, idle 30 min, absolute 8 h), a
+per-session `X-CSRF-Token`, an exact `Origin` match against `--origin`, and a lockout —
+ten wrong guesses in fifteen minutes locks the box for fifteen, fifty needs `--rotate` at
+the machine. Outcomes go to `logs/admin-audit.log` (0600); the secret, the session token
+and the CSRF token never do. **Plain HTTP on a LAN is a documented risk acceptance, not a
+mitigation**: anyone on the segment can read the page and the secret, so put `--admin`
+behind Tailscale or a local certificate. The page says so at the top of every session.
+The full reasoning and the parameter table are in
+`reports/Offline school server auth design.md`.
 
 On the page, each answer can be added to a **worksheet**: the questions print first, each
 with the book's own figure and ruled space to write on, and the answer key starts on its

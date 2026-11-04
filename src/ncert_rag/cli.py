@@ -1,14 +1,16 @@
-"""Command line: init | import-ncert | check | ingest | ask | paper | eval | flags"""
+"""Command line: init | import-ncert | check | ingest | ask | paper | eval | flags |
+coverage | admin-secret"""
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+from . import coverage
+from .admin import Admin
 from .config import REPO_ROOT, Tenant, load_settings, load_yaml
 from .embed import get_embedder
 from .generate import citation_label, generate_section, normalize_math, render_paper
@@ -120,20 +122,60 @@ def cmd_ask(args):
 
 def cmd_serve(args):
     settings, tenant, _ = _ctx(args)
-    serve(tenant, settings, args.host, args.port)
+    serve(tenant, settings, args.host, args.port, admin=args.admin,
+          origins=tuple(args.origin or ()))
 
 
-_FLAG_WHERE = re.compile(r"Class (\d+) ([A-Za-z -]+?)\s*\(([a-z]+),[^)]*\),\s*Ch\. (\d+)")
+def cmd_admin_secret(args):
+    """Generate the box's one admin secret, print it once, and store only its hash. This
+    is the only recovery path there is, by design: there are no accounts to reset and no
+    email to send to, so a lost secret is replaced rather than recovered."""
+    _, tenant, _ = _ctx(args)
+    tenant.dir("auth").mkdir(parents=True, exist_ok=True)
+    gate = Admin(tenant)
+    if gate.configured() and not args.rotate:
+        print(f"tenant {tenant.name} already has an admin secret "
+              f"({gate.path}).\nUse --rotate to replace it; every open admin session ends "
+              f"when you do.")
+        return 1
+    secret = gate.new_secret()
+    print(f"\n  admin secret for tenant {tenant.name}:\n\n    {secret}\n")
+    print("Write it down now. Only its hash is stored, so this is the last time it is\n"
+          "shown. It opens /admin on this box and nothing else; teachers never need it.")
+    return 0
 
 
-def _flag_where(citations: list) -> str:
-    """The lesson a report is about, from its first citation. Reports are only worth
-    reading if they point at something to fix, and that is a chapter, not a sentence."""
-    for c in citations or []:
-        m = _FLAG_WHERE.search(str(c))
-        if m:
-            return f"Class {m[1]} {m[2].strip().title()} ({m[3]}) Ch. {m[4]}"
-    return "(no citation)"
+def cmd_coverage(args):
+    """The same report the admin page shows, without starting a server."""
+    _, tenant, _ = _ctx(args)
+    logs = tenant.dir("logs")
+    rep = coverage.report(logs, limit=args.limit, since=args.since)
+    if not rep["abstentions"] and not rep["flagged"]:
+        print(f"nothing recorded yet ({logs / coverage.ABSTENTIONS} and "
+              f"{logs / coverage.FLAGGED})")
+        return 0
+    print(f"{rep['abstentions']} question(s) the books did not answer, "
+          f"{rep['flagged']} answer(s) reported wrong")
+    if rep["first"]:
+        print(f"from {rep['first']} to {rep['last']}")
+    if rep["unreadable_lines"]:
+        print(f"{rep['unreadable_lines']} line(s) could not be parsed")
+    if rep["topics"]:
+        print("\nquestions nobody could answer")
+        for t in rep["topics"]:
+            print(f"  {t['asked']:4d}  {t['question'][:140]}")
+    if rep["by_lesson"]:
+        print("\nwhere the gaps are")
+        for row in rep["by_lesson"]:
+            print(f"  {row['count']:4d}  {row['lesson']}")
+    if rep["flags_by_lesson"]:
+        print("\nreported answers by lesson")
+        for row in rep["flags_by_lesson"]:
+            print(f"  {row['count']:4d}  {row['lesson']}")
+    return 0
+
+
+_flag_where = coverage.flag_where      # one definition, shared with the admin report
 
 
 def cmd_flags(args):
@@ -371,8 +413,25 @@ def main(argv=None):
                         help="also save the figures on the cited pages as PNGs")
     sp = add("serve", cmd_serve, help="one resident process with a web page and a JSON API")
     sp.add_argument("--host", default="127.0.0.1",
-                    help="0.0.0.0 to serve the staffroom LAN (there is no authentication)")
+                    help="0.0.0.0 to serve the staffroom LAN (teachers are not asked to "
+                         "sign in; that is deliberate)")
     sp.add_argument("--port", type=int, default=8000)
+    sp.add_argument("--admin", action="store_true",
+                    help="also mount /admin behind this box's secret (run admin-secret "
+                         "first); without this flag every /admin path is a 404")
+    sp.add_argument("--origin", action="append", metavar="URL",
+                    help="an origin /admin POSTs may come from, e.g. "
+                         "http://100.x.y.z:8000 (repeatable; Host headers are never "
+                         "trusted for this)")
+    sp = add("admin-secret", cmd_admin_secret,
+             help="generate this box's one admin secret and print it once")
+    sp.add_argument("--rotate", action="store_true",
+                    help="replace an existing secret (the only recovery path there is)")
+    sp = add("coverage", cmd_coverage,
+             help="what the books did not answer, from the server's own records")
+    sp.add_argument("--since", metavar="ISO8601", help="only records at or after this time")
+    sp.add_argument("--limit", type=int, default=20, metavar="N",
+                    help="how many questions to list (default 20)")
     sp = add("flags", cmd_flags,
              help="read back the answers teachers reported wrong (the server only appends)")
     sp.add_argument("--since", metavar="ISO8601",

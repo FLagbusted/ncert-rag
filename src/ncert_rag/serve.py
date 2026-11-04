@@ -29,6 +29,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
+from . import coverage
+from .admin import Admin, origin_ok
 from .config import Tenant
 from .embed import get_embedder
 from .extract import pdf_page_for
@@ -508,6 +510,189 @@ if (sheet.length) $("ws").hidden = false;
 </script>
 """
 
+# The admin page holds no data of its own: it is a login form until `/admin/report`
+# answers, and the report is fetched rather than rendered into the HTML, so an
+# unauthenticated GET of this page discloses nothing but its own shape. The CSRF token
+# lives in a variable and not in `localStorage` on purpose — it should die with the tab,
+# and a token in storage outlives the session it belongs to.
+ADMIN_PAGE = """<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NCERT answers - box admin</title>
+<style>
+ :root { color-scheme: light dark; --fg:#111; --bg:#fff; --mut:#666; --line:#ddd; --accent:#1a4f8a }
+ @media (prefers-color-scheme: dark) {
+   :root { --fg:#e8e8e8; --bg:#161718; --mut:#9a9a9a; --line:#333; --accent:#8ab4f8 } }
+ * { box-sizing: border-box }
+ body { margin:0 auto; padding:24px 16px; max-width:52rem; background:var(--bg); color:var(--fg);
+        font:16px/1.55 system-ui, sans-serif }
+ h1 { font-size:1.15rem; margin:0 0 .25rem; font-weight:600 }
+ h2 { font-size:1rem; margin:1.75rem 0 .5rem; font-weight:600 }
+ p.sub { color:var(--mut); margin:0 0 1.5rem; font-size:.9rem }
+ label { display:block; font-size:.9rem; color:var(--mut); margin-bottom:.35rem }
+ input { width:100%; font:inherit; padding:10px; min-height:44px; border:1px solid var(--line);
+         border-radius:6px; background:var(--bg); color:var(--fg) }
+ button { font:inherit; padding:10px 16px; min-height:44px; border:1px solid var(--accent);
+          border-radius:6px; background:var(--accent); color:#fff; cursor:pointer }
+ button.quiet { background:transparent; color:var(--accent) }
+ button[disabled] { opacity:.55; cursor:default }
+ table { border-collapse:collapse; width:100%; font-size:.95rem }
+ th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line);
+          vertical-align:top }
+ th { color:var(--mut); font-weight:600; font-size:.85rem }
+ td.n { text-align:right; width:4rem; font-variant-numeric:tabular-nums }
+ /* A key/value table needs its key column pinned, or at 390 px the label takes the width
+    and "2026-11-01 17:04" wraps onto three lines. */
+ table.kv td:first-child { width:10.5rem }
+ .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+ .note { color:var(--mut); font-size:.85rem }
+ /* A reported answer is four fields, and four columns at 390 px puts one word on a line.
+    It is a block instead, which reads the same on a phone and on a staffroom laptop. */
+ .flag { border-bottom:1px solid var(--line); padding:8px 0 }
+ .flag b { font-weight:600 }
+ .flag .meta { color:var(--mut); font-size:.85rem; margin-top:2px }
+ .warn { border:1px solid var(--line); border-left:3px solid var(--accent); padding:10px 12px;
+         border-radius:4px; margin:1rem 0; font-size:.9rem }
+ .err { color:#b00020 } @media (prefers-color-scheme: dark) { .err { color:#ff8a80 } }
+</style>
+<h1>Box admin</h1>
+<p class="sub" id="who">One secret for this box, not one per person. Teachers never sign in.</p>
+
+<section id="gate">
+  <form id="login" autocomplete="off">
+    <label for="secret">Admin secret for this box</label>
+    <input id="secret" type="password" autocomplete="current-password" maxlength="128"
+           spellcheck="false">
+    <p class="row" style="margin-top:10px"><button id="go">Open admin</button>
+      <span id="said" class="note"></span></p>
+  </form>
+  <p class="note">Lost it? There is no recovery by design. Run
+    <code>rag admin-secret --tenant &lt;school&gt; --rotate</code> at the box.</p>
+</section>
+
+<section id="panel" hidden>
+  <div class="warn" id="transport"></div>
+  <h2>What the book doesn't cover</h2>
+  <p class="note" id="totals"></p>
+  <div id="topics"></div>
+  <h2>Where the gaps are</h2>
+  <div id="lessons"></div>
+  <h2>Answers teachers reported wrong</h2>
+  <div id="flags"></div>
+  <h2>This box</h2>
+  <div id="box"></div>
+  <p class="row" style="margin-top:1.5rem">
+    <button id="clear" class="quiet">Archive and clear the reports</button>
+    <button id="out" class="quiet">Sign out</button>
+    <span id="did" class="note"></span></p>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let csrf = null;
+
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function table(head, rows, cls) {
+  if (!rows.length) return '<p class="note">Nothing yet.</p>';
+  return "<table" + (cls ? ' class="' + cls + '"' : "") + "><tr>"
+    + head.map(h => "<th>" + esc(h) + "</th>").join("") + "</tr>" +
+    rows.map(r => "<tr>" + r.map((c, i) =>
+      '<td' + (i === r.length - 1 && typeof c === "number" ? ' class="n"' : "") + ">" +
+      esc(c) + "</td>").join("") + "</tr>").join("") + "</table>";
+}
+
+// "2026-11-04T20:02:48+00:00" is correct and unreadable in a 390 px column.
+const when = s => String(s || "").replace("T", " ").replace(/(\\+00:00|Z)$/, "").slice(0, 16);
+const kib = n => n >= 1 ? n + " KiB" : "under 1 KiB";
+const cap = n => n >= 1024 ? (n / 1024) + " MiB" : n + " KiB";
+
+function render(d) {
+  $("gate").hidden = true; $("panel").hidden = false;
+  $("transport").innerHTML = location.protocol === "https:"
+    ? "This page is encrypted."
+    : "<b>Plain HTTP.</b> Anyone on this network segment can read this page and the "
+    + "secret you just typed. Use it over Tailscale or a local certificate, never on an "
+    + "open network.";
+  $("totals").textContent = d.report.abstentions + " question(s) the books did not answer, "
+    + d.report.flagged + " answer(s) reported wrong"
+    + (d.report.first ? ", " + when(d.report.first) + " to " + when(d.report.last) : "")
+    + (d.report.unreadable_lines ? " (" + d.report.unreadable_lines
+       + " unreadable line(s))" : "") + ".";
+  $("topics").innerHTML = table(["Question nobody could answer", "Asked"],
+    d.report.topics.map(t => [t.question, t.asked]));
+  $("lessons").innerHTML = table(["Lesson", "Unanswered"],
+    d.report.by_lesson.map(l => [l.lesson, l.count]))
+    + (d.report.flags_by_lesson.length
+       ? "<h2>Reported answers by lesson</h2>" + table(["Lesson", "Reports"],
+           d.report.flags_by_lesson.map(l => [l.lesson, l.count])) : "");
+  $("flags").innerHTML = d.report.recent_flags.length
+    ? d.report.recent_flags.map(f => '<div class="flag"><b>' + esc(f.question) + "</b>"
+        + (f.note ? "<div>" + esc(f.note) + "</div>" : "")
+        + '<div class="meta">' + esc(f.lesson) + " &middot; " + esc(when(f.at))
+        + "</div></div>").join("")
+    : '<p class="note">Nothing yet.</p>';
+  $("box").innerHTML = table(["", ""], [
+    ["School (tenant)", d.box.tenant], ["Chunks in the index", d.box.chunks],
+    ["Index built", when(d.box.index_built) || "unknown"],
+    ["Figures indexed", d.box.figures + " in " + d.box.figure_chapters + " chapters"],
+    ["Report log", kib(d.box.abstentions_kib) + " of " + cap(d.box.abstentions_max_kib)],
+    ["Flag log", kib(d.box.flags_kib) + " of " + cap(d.box.flags_max_kib)],
+    ["Open admin sessions", d.box.sessions]], "kv");
+}
+
+async function load() {
+  const r = await fetch("/admin/report", { headers: { "Accept": "application/json" } });
+  if (r.status === 401) { $("gate").hidden = false; $("panel").hidden = true; return false; }
+  if (!r.ok) { $("said").textContent = "Could not load: " + r.statusText; return false; }
+  const d = await r.json();
+  csrf = d.csrf; render(d); return true;
+}
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  $("go").disabled = true; $("said").className = "note";
+  $("said").textContent = "Checking...";
+  try {
+    const r = await fetch("/admin/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: $("secret").value })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $("said").className = "note err"; $("said").textContent = j.error || r.statusText; }
+    else { $("secret").value = ""; $("said").textContent = ""; await load(); }
+  } catch (err) {
+    $("said").className = "note err"; $("said").textContent = err.message;
+  } finally { $("go").disabled = false; }
+};
+
+$("out").onclick = async () => {
+  await fetch("/admin/logout", {
+    method: "POST", body: "{}",
+    headers: { "X-CSRF-Token": csrf || "", "Content-Type": "application/json" } });
+  csrf = null; location.reload();
+};
+
+$("clear").onclick = async () => {
+  $("did").className = "note"; $("did").textContent = "Archiving...";
+  try {
+    const r = await fetch("/admin/reports/clear", {
+      method: "POST", headers: { "X-CSRF-Token": csrf || "", "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $("did").className = "note err"; $("did").textContent = j.error || r.statusText; }
+    else { $("did").textContent = "Archived to " + j.archived.join(" and ") + "."; await load(); }
+  } catch (err) {
+    $("did").className = "note err"; $("did").textContent = err.message;
+  }
+};
+
+load();
+</script>
+"""
+
 
 class Engine:
     """The loaded index, embedder and LLM, shared by every request."""
@@ -561,6 +746,22 @@ def _filename(spec: dict) -> str:
     return name or "worksheet"
 
 
+def _figure_counts(figures: Path) -> dict:
+    """Chapters indexed and figures in them. The figure count is the lines of 1,250 small
+    files rather than the file count — 107 ms measured on the dev tenant, which is worth
+    paying on an admin page nobody loads in a loop, because "1250" is the number of
+    chapters and would read as a broken figure index."""
+    chapters = figures_total = 0
+    try:
+        for path in figures.glob("**/*.figures.jsonl"):
+            chapters += 1
+            with open(path, encoding="utf-8") as f:
+                figures_total += sum(1 for line in f if line.strip())
+    except OSError:
+        pass
+    return {"figure_chapters": chapters, "figures": figures_total}
+
+
 def _source_payload(hit: dict) -> dict:
     """A citation the page can act on, not just print: the doc id and printed pages are
     what turn "Ch. 10, pp. 1-2" into a button that opens the page in the book."""
@@ -583,8 +784,13 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     timeout = IDLE_TIMEOUT          # StreamRequestHandler leaves this None
 
-    def __init__(self, engine: Engine, *a, **kw):
+    def __init__(self, engine: Engine, *a, admin: Admin | None = None,
+                 origins: tuple[str, ...] = (), **kw):
         self.engine = engine
+        # None means the admin surface is not mounted at all: `rag serve` without --admin
+        # leaves every /admin path a 404, which is the state the box ships in.
+        self.admin = admin
+        self.origins = set(origins)
         super().__init__(*a, **kw)
 
     def log_message(self, fmt, *args):      # one line a request, not three
@@ -592,18 +798,25 @@ class Handler(BaseHTTPRequestHandler):
         # log lines with a newline in a URL
         print(f"  {self.address_string()} {_CONTROL.sub('?', fmt % args)}", flush=True)
 
-    def _send(self, code: int, body: bytes, ctype: str) -> None:
+    def _send(self, code: int, body: bytes, ctype: str, *,
+              cookie: str | None = None) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        # Read off the request path rather than passed in by each admin handler, so a new
+        # admin route cannot be added without it: a cached report is a disclosed report.
+        if self.path.startswith("/admin"):
+            self.send_header("Cache-Control", "no-store")
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         if self.close_connection:       # HTTP/1.1 keeps the socket open unless we say otherwise
             self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
 
-    def _json(self, code: int, payload: dict) -> None:
+    def _json(self, code: int, payload: dict, *, cookie: str | None = None) -> None:
         self._send(code, json.dumps(payload, ensure_ascii=False).encode(),
-                   "application/json; charset=utf-8")
+                   "application/json; charset=utf-8", cookie=cookie)
 
     def _refuse(self, code: int, message: str) -> None:
         """Answer without having read the body, so the connection cannot be reused:
@@ -632,8 +845,141 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return body
 
+    # --- the admin surface -------------------------------------------------------------
+    # Mounted only when `rag serve --admin` says so, and nothing here is reachable until
+    # the box's one secret has been through scrypt. The spec is
+    # reports/Offline school server auth design.md; `admin.py` holds the parts that are
+    # not HTTP.
+
+    COOKIE = "id"
+
+    def _cookie_token(self) -> str | None:
+        """The session token out of the Cookie header. `http.cookies` is avoided here: it
+        is lenient about malformed input in ways that have been CVEs, and one name read
+        with a split is the whole requirement."""
+        for crumb in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = crumb.strip().partition("=")
+            if name == self.COOKIE and value:
+                return value[:200]
+        return None
+
+    def _cookie(self, token: str | None) -> str:
+        """`Secure` is deliberately absent: a browser will not send a Secure cookie back
+        over plain HTTP, and plain HTTP on a LAN address is the documented deployment. The
+        `__Host-` prefix is invalid without it for the same reason. `Path=/admin` keeps the
+        cookie off every teacher-facing request."""
+        if token is None:
+            return f"{self.COOKIE}=; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=0"
+        return f"{self.COOKIE}={token}; Path=/admin; HttpOnly; SameSite=Strict"
+
+    def _admin_session(self):
+        """The live session, or None after clearing a cookie that names a dead one."""
+        token = self._cookie_token()
+        session = self.admin.session(token)
+        if session is None and token:
+            self.log_message("admin: unknown or expired session token presented")
+        return session
+
+    def _admin_get(self, path: str) -> None:
+        if path == "/admin":
+            return self._send(200, ADMIN_PAGE.encode(), "text/html; charset=utf-8")
+        if path != "/admin/report":
+            return self._json(404, {"error": "not found"})
+        session = self._admin_session()
+        if session is None:
+            return self._json(401, {"error": "sign in"}, cookie=self._cookie(None))
+        logs, figures = self.engine.tenant.dir("logs"), self.engine.tenant.dir("figures")
+        index_dir = self.engine.tenant.dir("index")
+        kib = lambda p: int(p.stat().st_size / 1024) if p.exists() else 0
+        built = None
+        for name in ("index.npy", "meta.jsonl", "bm25.json"):
+            if (index_dir / name).exists():
+                built = datetime.fromtimestamp((index_dir / name).stat().st_mtime,
+                                               timezone.utc).isoformat(timespec="seconds")
+                break
+        return self._json(200, {
+            "csrf": session.csrf,
+            "report": coverage.report(logs),
+            "box": {"tenant": self.engine.tenant.name,
+                    "chunks": len(self.engine.index.meta),
+                    "index_built": built,
+                    **_figure_counts(figures),
+                    "abstentions_kib": kib(logs / coverage.ABSTENTIONS),
+                    "abstentions_max_kib": coverage.ABSTENTIONS_MAX_BYTES // 1024,
+                    "flags_kib": kib(logs / coverage.FLAGGED),
+                    "flags_max_kib": FLAGS_MAX_BYTES // 1024,
+                    "sessions": self.admin.count()}})
+
+    def _admin_post(self, path: str) -> None:
+        # The body is read first, on every path and before every check, because a refusal
+        # that leaves bytes in the socket is worse than the request it refused: this
+        # connection is keep-alive, so those bytes are read as the next request line.
+        raw = self._body()
+        if raw is None:
+            return
+        if path == "/admin/login":
+            try:
+                secret = json.loads(raw or b"{}").get("secret") or ""
+            except (json.JSONDecodeError, AttributeError):
+                return self._json(400, {"error": "body must be JSON"})
+            out = self.admin.login(secret if isinstance(secret, str) else "")
+            if out["delay"]:        # the ladder, waited outside every lock
+                time.sleep(out["delay"])
+            if not out["ok"]:
+                return self._json(403, {"error": out["error"]})
+            return self._json(200, {"csrf": out["csrf"]}, cookie=self._cookie(out["token"]))
+
+        # Everything past here mutates or ends something, so it needs the session, the
+        # Origin and the per-session header, and it must never be a GET.
+        session = self._admin_session()
+        if session is None:
+            return self._json(401, {"error": "sign in"}, cookie=self._cookie(None))
+        if not origin_ok(self.headers.get("Origin"), self.origins):
+            self.admin.audit("origin-refused", session=self.admin.handle(session.token))
+            return self._json(403, {"error": "this request did not come from this box"})
+        if not self.admin.check_csrf(session, self.headers.get("X-CSRF-Token")):
+            self.admin.audit("csrf-refused", session=self.admin.handle(session.token))
+            return self._json(403, {"error": "missing or wrong CSRF token"})
+
+        if path == "/admin/logout":
+            self.admin.logout(session.token)
+            return self._json(200, {"status": "signed out"}, cookie=self._cookie(None))
+        if path == "/admin/reports/clear":
+            return self._admin_clear(session)
+        return self._json(404, {"error": "not found"})
+
+    def _admin_clear(self, session) -> None:
+        """Archive the two logs into `outputs/` and truncate them. This is the one
+        mutating action the surface exposes, and it exists because the flag endpoint
+        already refuses writes with "a teacher should export and clear it" once the log is
+        full — a message with nothing behind it until now. Nothing is deleted: the archive
+        is written first and the live file is only then emptied."""
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        logs, out_dir = self.engine.tenant.dir("logs"), self.engine.tenant.dir("outputs")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        archived = []
+        try:
+            for name in (coverage.FLAGGED, coverage.ABSTENTIONS):
+                src = logs / name
+                if not src.exists() or src.stat().st_size == 0:
+                    continue
+                dest = out_dir / f"{src.stem}-{stamp}{src.suffix}"
+                dest.write_bytes(src.read_bytes())
+                src.write_text("", encoding="utf-8")
+                archived.append(dest.name)
+        except OSError as e:
+            self.admin.audit("reports-clear-failed", error=type(e).__name__)
+            return self._json(500, {"error": f"could not archive: {type(e).__name__}"})
+        self.admin.audit("reports-cleared", files=archived,
+                         session=self.admin.handle(session.token))
+        return self._json(200, {"status": "archived", "archived": archived})
+
     def do_GET(self):
         url = urlparse(self.path)
+        if url.path.startswith("/admin"):
+            if self.admin is None:
+                return self._json(404, {"error": "not found"})
+            return self._admin_get(url.path)
         if url.path in ("/", "/index.html"):
             return self._send(200, PAGE.encode(), "text/html; charset=utf-8")
         if url.path == "/health":
@@ -777,6 +1123,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path.startswith("/admin"):
+            if self.admin is None:
+                return self._refuse(404, "not found")
+            try:
+                return self._admin_post(path)
+            except Exception as e:      # a failed admin call must not kill the server
+                self.admin.audit("error", where=path, error=type(e).__name__)
+                return self._json(500, {"error": f"{type(e).__name__}"})
         if path not in ("/ask", "/worksheet.pdf", "/flag"):
             return self._refuse(404, "not found")
         raw = self._body()
@@ -799,6 +1153,12 @@ class Handler(BaseHTTPRequestHandler):
             if task == "questions":
                 return self._board(question, filters, body.get("medium"), t0)
             out = self.engine.ask(question, filters, body.get("medium"), task)
+            if not out["citations"]:
+                # An answer that cites nothing is the raw material of the "what the book
+                # doesn't cover" report. Recorded with the lesson and without anything
+                # about who asked, which is what keeps this box out of DPDP scope.
+                coverage.log_abstention(self.engine.tenant.dir("logs"), question, filters,
+                                        body.get("medium"), task)
             self._json(200, {"answer": out["answer"], "citations": out["citations"],
                              "sources": [_source_payload(h) for h in
                                          cited_passages(out["hits"], out["citations"])],
@@ -846,11 +1206,27 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(tenant: Tenant, settings: dict, host: str = "127.0.0.1", port: int = 8000,
-          log=print) -> None:
+          log=print, admin: bool = False, origins: tuple[str, ...] = ()) -> None:
+    gate = None
+    if admin:
+        gate = Admin(tenant, log=lambda line: log(f"  {line}"))
+        if not gate.configured():
+            # Refusing to start is the only safe answer: mounting the surface with no
+            # secret would leave a path whose only defence is that every login fails.
+            raise SystemExit(f"tenant {tenant.name} has no admin secret yet - run "
+                             f"`rag admin-secret --tenant {tenant.name}` first, "
+                             f"or start without --admin")
+        if not origins:
+            # Without an allowlist the Origin check cannot refuse anything, so the CSRF
+            # header is carrying the whole defence. Said out loud rather than assumed.
+            log("  --admin without --origin: cross-origin POSTs are refused by the CSRF "
+                "header and SameSite alone")
     log(f"  loading the index and models for tenant {tenant.name}...")
     engine = Engine(tenant, settings)
-    httpd = Server((host, port), partial(Handler, engine))
+    httpd = Server((host, port), partial(Handler, engine, admin=gate, origins=origins))
     log(f"  {len(engine.index.meta)} chunks ready - http://{host}:{httpd.server_port}")
+    if gate is not None:
+        log(f"  admin surface mounted at http://{host}:{httpd.server_port}/admin")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
