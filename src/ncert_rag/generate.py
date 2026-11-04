@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 
+from .books import book_title
 from .embed import _TOKEN as _WORD, tokenize
 
 ANSWER_SYSTEM = (
@@ -155,11 +156,23 @@ def format_sources(hits: list[dict]) -> str:
 
 
 def citation_label(hit: dict) -> str:
+    """Where a passage came from, in words a teacher can act on.
+
+    The book is named, by title where `books.py` has one and by its code either way.
+    Class, subject and medium do not identify a book in this corpus -- 52 of the 81
+    (class, subject, medium) groups hold more than one, and 254 (class, subject, medium,
+    chapter) labels name more than one -- so a citation without the book cannot be
+    followed back to a page off-screen, which is where a worksheet is read."""
     pages = hit.get("pages", [])
     pg = f"p. {pages[0]}" if len(pages) == 1 else f"pp. {pages[0]}–{pages[-1]}" if pages else ""
+    code = hit.get("book_code")
+    title = book_title(code, hit.get("subject"))
+    inside = ", ".join(str(x) for x in (code, hit.get("medium"), hit.get("edition")) if x)
     return (f"{hit.get('publisher', '').upper()} Class {hit.get('class')} "
-            f"{str(hit.get('subject', '')).title()} ({hit.get('medium')}, {hit.get('edition')}), "
-            f"Ch. {hit.get('chapter')}, {pg}").strip(", ")
+            f"{str(hit.get('subject', '')).title()}"
+            + (f" — {title}" if title else "")
+            + (f" ({inside})" if inside else "")
+            + f", Ch. {hit.get('chapter')}, {pg}").strip(", ")
 
 
 def longest_shared_run(candidate: str, source: str) -> int:

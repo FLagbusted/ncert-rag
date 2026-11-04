@@ -33,7 +33,12 @@ QUESTION_MAX = 300
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 # "NCERT Class 10 Science (english, 2026-27), Ch. 10, p. 1" -> the lesson, not the sentence
-_FLAG_WHERE = re.compile(r"Class (\d+) ([A-Za-z -]+?)\s*\(([a-z]+),[^)]*\),\s*Ch\. (\d+)")
+# The citation may carry a book title and code between the subject and the
+# parenthesis (change 59), so the subject stops at the dash or the bracket, and
+# the medium is read as a field of the bracket rather than as its first one:
+# "(english, 2026-27)" and "(leps2, english, 2026-27)" both give english.
+_FLAG_WHERE = re.compile(
+    r"Class (\d+) ([A-Za-z -]+?)\s*(?:—[^(]*?)?\(([^)]*)\),\s*Ch\. (\d+)")
 
 
 def flag_where(citations: list) -> str:
@@ -42,7 +47,10 @@ def flag_where(citations: list) -> str:
     for c in citations or []:
         m = _FLAG_WHERE.search(str(c))
         if m:
-            return f"Class {m[1]} {m[2].strip().title()} ({m[3]}) Ch. {m[4]}"
+            fields = [f.strip() for f in m[3].split(",") if f.strip()]
+            medium = fields[-2] if len(fields) > 1 else (fields[0] if fields else "")
+            return (f"Class {m[1]} {m[2].strip().title()}"
+                    + (f" ({medium})" if medium else "") + f" Ch. {m[4]}")
     return "(no citation)"
 
 

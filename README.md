@@ -73,11 +73,19 @@ Stomata are tiny pores located on the surface of leaves that facilitate the exch
 gases, which is necessary for photosynthesis [S2]. Additionally, these pores allow for the
 loss of water from the plant [S1]. The opening and closing of these pores is controlled by
 guard cells, which swell to open the pore when water flows into them and shrink to close it [S1].
-  - [S2] NCERT Class 10 Science (english, 2026-27), Ch. 5, pp. 4–5
-  - [S1] NCERT Class 10 Science (english, 2026-27), Ch. 5, p. 5
+  - [S2] NCERT Class 10 Science (jesc1, english, 2026-27), Ch. 5, pp. 4–5
+  - [S1] NCERT Class 10 Science (jesc1, english, 2026-27), Ch. 5, p. 5
 ```
 
 (~70 s on the AGX Orin, mostly model loading.)
+
+A citation names the book it came from, by code always and by title where
+`src/ncert_rag/books.py` has one: class, subject and medium do not identify a book, since
+most of this corpus sits in a (class, subject, medium) group holding more than one. Here
+the title would only repeat the subject, so it is left out; where it carries something the
+line does not already say, it reads `Class 12 Political-Science — Politics in India since
+Independence (leps2, english, 2026-27)`. Run `python scripts/citation_ambiguity.py
+<tenant>` for the counts on your own corpus.
 
 ```bash
 ./rag ask   --tenant school --class 11 --subject physics --chapters 8 "What is Young's modulus?"
