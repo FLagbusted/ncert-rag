@@ -131,3 +131,34 @@ def test_several_words_are_never_folded_away_on_a_shared_prefix():
     """`political-science` and *Politics in India since Independence* share seven letters,
     and that title is the whole reason this table exists."""
     assert book_title("leps2", "political-science") == "Politics in India since Independence"
+
+
+def test_the_eval_searches_the_same_way_the_product_does():
+    """`query.prepare_query` is the one place a question becomes a search, and the eval
+    has to go through it or it measures something the box does not do. It used to call
+    `idx.search(normalize_math(q))` itself, which skipped the English rendering a Hindi
+    question gets over English-medium books -- latent today, because every gold line is
+    asked of its own medium, and exactly the drift `query.py` exists to prevent.
+
+    With no model to translate with, which is how a retrieval-only eval runs, the
+    question is searched as asked rather than failing."""
+    from ncert_rag.query import prepare_query
+
+    assert prepare_query("sin inverse x", "english", None) == "sin–1 x"
+    assert prepare_query("प्रकाश संश्लेषण क्या है?", "hindi", None) == "प्रकाश संश्लेषण क्या है?"
+    # Devanagari over an English-medium book is the case that wants a model; without one
+    # it must still come back searchable rather than raise.
+    assert prepare_query("प्रकाश संश्लेषण", "english", None) == "प्रकाश संश्लेषण"
+
+
+def test_the_eval_command_does_not_build_its_own_search():
+    """A grep-level guard: the drift this prevents is invisible in any unit test, because
+    both paths return hits either way. If `cmd_eval` ever calls the index directly again,
+    this fails."""
+    import inspect
+
+    from ncert_rag import cli
+
+    source = inspect.getsource(cli.cmd_eval)
+    assert "retrieve(" in source
+    assert ".search(" not in source

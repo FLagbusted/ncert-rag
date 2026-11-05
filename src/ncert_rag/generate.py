@@ -126,9 +126,14 @@ def normalize_math(question: str) -> str:
 def search_query(question: str, llm) -> str:
     """Hindi questions over English-medium books: multilingual embeddings miss technical
     terms (प्रकाश संश्लेषण lands on 'light'), so search with an English rendering of the
-    question too. Only the question is translated, never book text."""
+    question too. Only the question is translated, never book text.
+
+    `llm` may be None, which is how a retrieval-only eval calls this: the translation is
+    an enhancement to the query, not a requirement of it, so without a model to do it the
+    question is searched as asked. Returning the question here is what lets the eval go
+    through the same `prepare_query` the product uses instead of building its own."""
     question = normalize_math(question)
-    if not _DEVANAGARI.search(question):
+    if llm is None or not _DEVANAGARI.search(question):
         return question
     return f"{llm.complete(QUERY_TRANSLATE_SYSTEM, question).strip()} {question}"
 

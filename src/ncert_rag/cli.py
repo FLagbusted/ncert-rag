@@ -13,7 +13,7 @@ from . import coverage
 from .admin import Admin
 from .config import REPO_ROOT, Tenant, load_settings, load_yaml
 from .embed import get_embedder
-from .generate import citation_label, generate_section, normalize_math, render_paper
+from .generate import citation_label, generate_section, render_paper
 from .index import Index
 from .llm import get_llm
 from .ncert_import import apply_import, plan_import
@@ -22,7 +22,7 @@ from .figures import figures_for_hits, render_figure
 from .gold import contains_anchors
 from .pipeline import build_figures, ingest, reindex
 from .serve import FLAGS_MAX_BYTES
-from .query import answer_with_figures, ask as ask_question
+from .query import answer_with_figures, ask as ask_question, retrieve
 from .serve import serve
 
 
@@ -285,6 +285,13 @@ def cmd_eval(args):
     settings, tenant, _ = _ctx(args)
     idx, emb = Index.load(tenant.dir("index")), get_embedder(settings)
     llm = get_llm(settings) if args.answers else None
+    # Retrieve through `query.retrieve`, the same call `rag ask` and the server make, with
+    # -k folded into the settings it reads. The eval used to build its own `idx.search`,
+    # which skipped `prepare_query` -- so a change to how a question is turned into a
+    # search would have been shipped unmeasured. That is the exact failure `query.py` was
+    # written to stop, and the only way to stop it is for the eval to make the same call.
+    eval_settings = {**settings,
+                     "retrieval": {**settings.get("retrieval", {}), "top_k": args.k}}
     total = hits = fig_total = fig_hits = failed = 0
     outcomes, records, quoted = Counter(), [], 0
     # Answers are streamed to the file as they are produced, not written at the end. An
@@ -303,8 +310,10 @@ def cmd_eval(args):
         gold = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
         hit = 0
         for g in gold:
-            res = idx.search(normalize_math(g["question"]), emb, args.k, filters={
-                "class": g["class"], "subject": g["subject"], "medium": g["medium"]})
+            res = retrieve(g["question"], idx, emb, eval_settings,
+                           filters={"class": g["class"], "subject": g["subject"],
+                                    "medium": g["medium"]},
+                           medium=g["medium"], llm=llm)
             ok = any(_gold_hit(r, g) for r in res)
             hit += ok
             if not ok:
