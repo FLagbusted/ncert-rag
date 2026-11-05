@@ -33,10 +33,14 @@ def test_two_books_in_one_group_are_told_apart():
 
 def test_the_code_is_there_even_with_no_title():
     """A book absent from the table still cites unambiguously, which is why a missing
-    title is allowed to stay missing rather than be guessed at."""
-    assert "lhps2" not in BOOK_TITLES
-    label = citation_label(hit(book_code="lhps2", medium="hindi", pages=[56]))
-    assert "(lhps2, hindi, 2026-27)" in label
+    title is allowed to stay missing rather than be guessed at.
+
+    The guard below is the point of the test as much as the label is: it fails the day
+    this book is given a title, which is how it should be read -- pick another book that
+    prints no running head rather than delete the case."""
+    assert "lhec1" not in BOOK_TITLES
+    label = citation_label(hit(book_code="lhec1", medium="hindi", pages=[56]))
+    assert "(lhec1, hindi, 2026-27)" in label
     assert "—" not in label          # no dangling dash where the title would go
 
 
