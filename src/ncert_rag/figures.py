@@ -33,6 +33,14 @@ _WHOLE_PAGE = 0.55  # box/page area above which the figure is shown as the whole
 _LINE_GAP = 12      # pt: lines this close belong to one wall of text
 _SENTENCE_WORDS = 5  # words in ONE line: fewer is a figure's own label, not prose
 _FAR_GAP = 32       # px: second reach (64 pt up or down) when nothing touches the caption
+_RULE_H = 0.25      # fraction of page width an unbroken run must span to be a rule
+_RULE_V = 0.05      # same, of page height, for a vertical rule
+_RULE_TOL = 5       # px: rules this far apart are the same edge
+_FRAME_SIDES = 2    # vertical rules a ruled frame must stand on
+_FRAME_GAP = 14     # px: a caption this close to a frame's edge is that frame's caption
+_FRAME_MIN = 0.02   # fraction of the page a ruled frame must cover to be a figure
+_HEAD_GAP = 6       # px: a line standing this close over a frame is its own heading
+_HEAD_RISE = 20     # px: a heading is a line or two (40 pt), never a column of prose
 
 
 def _blocks(page, shifted: set[str]) -> list[tuple]:
@@ -89,16 +97,171 @@ def _stop_rects(block, shape) -> list[tuple[int, int, int, int]]:
 
 
 def _ink(page):
+    """`(mask, frames)`: the page's ink with the rules taken out, and the ruled frames
+    those rules drew. The rules have to go before blobs are grouped -- a table's border
+    links its every cell to the page -- but they are also the only honest evidence of
+    where a table ends, so they are read off first (see `_ruled_frames`)."""
     import numpy as np
     import pymupdf
 
     pix = page.get_pixmap(matrix=pymupdf.Matrix(_ZOOM, _ZOOM), colorspace=pymupdf.csGRAY)
     grey = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width)
     ink = grey < _INK
+    # read before the margins go: a table can begin inside the header band (Class 11
+    # Accountancy ch. 7 p. 240 starts its table 74 pt down a 666 pt page)
+    frames = _ruled_frames(ink)
     ink[: int(_HEADER * pix.height)] = False
     ink[int(_FOOTER * pix.height):] = False
     ink[_long_rows(ink, 0.35 * pix.width)] = False   # rules and banners link everything
-    return ink
+    return ink, frames
+
+
+def _runs(line, min_len: int):
+    """Start and end of every unbroken run of at least `min_len` set pixels."""
+    import numpy as np
+
+    edges = np.diff(np.pad(line.astype(np.int8), 1))
+    starts, ends = np.nonzero(edges == 1)[0], np.nonzero(edges == -1)[0]
+    return [(a, b) for a, b in zip(starts, ends) if b - a >= min_len]
+
+
+def _rules(ink, axis: int, min_len: int) -> list[tuple[int, int, int]]:
+    """`(offset, from, to)` for each ruled line across `axis`, neighbouring rows or
+    columns of the same extent merged into one (a rule is drawn 1-3 px thick).
+
+    Which rows hold a long run is decided by one erosion over the whole page rather than
+    by scanning every row in Python: a page is ~330 x 240 px, so the scan was 570 small
+    numpy calls and cost more than rendering the page did. The exact run ends still come
+    from `_runs`, but only for the handful of rows the erosion kept."""
+    import numpy as np
+    from scipy import ndimage
+
+    lines = ink if axis == 0 else ink.T
+    if min_len < 1 or min_len > lines.shape[1]:
+        return []
+    long_enough = ndimage.binary_erosion(
+        lines, np.ones((1, min_len), bool), border_value=0).any(axis=1)
+    found = [(i, a, b) for i in np.nonzero(long_enough)[0]
+             for a, b in _runs(lines[i], min_len)]
+    merged: list[tuple[int, int, int]] = []
+    for off, a, b in found:
+        for j, (poff, pa, pb) in enumerate(merged):
+            if (off - poff <= _RULE_TOL and abs(a - pa) <= _RULE_TOL
+                    and abs(b - pb) <= _RULE_TOL):
+                merged[j] = (off, min(a, pa), max(b, pb))
+                break
+        else:
+            merged.append((off, a, b))
+    return merged
+
+
+def _ruled_frames(ink) -> list[tuple[int, int, int, int]]:
+    """Boxes drawn with rules: two horizontal rules of the same width standing on at
+    least `_FRAME_SIDES` vertical ones.
+
+    A table printed as a figure is made of text, and text is what bounds a figure, so
+    the blob search blanks the whole first column and hands back a crop that begins
+    mid-word -- Class 11 Accountancy Fig. 7.3 cropped `Basis of Difference` to
+    `f Difference`. Nothing in the ink can say that text is part of the figure; the
+    border can, and it is the one thing on the page drawn rather than typed."""
+    h, w = ink.shape
+    horizontals = _rules(ink, 0, int(_RULE_H * w))
+    verticals = _rules(ink, 1, int(_RULE_V * h))
+    frames = []
+    for i, (y0, x0, x1) in enumerate(horizontals):
+        for y1, bx0, bx1 in horizontals[i + 1:]:
+            if (y1 - y0 < 2 * _RULE_TOL or abs(bx0 - x0) > _RULE_TOL
+                    or abs(bx1 - x1) > _RULE_TOL):
+                continue
+            left, right = min(x0, bx0), max(x1, bx1)
+            sides = sum(x0 - _RULE_TOL <= vx <= x1 + _RULE_TOL
+                        and vy0 <= y0 + _RULE_TOL and vy1 >= y1 - _RULE_TOL
+                        for vx, vy0, vy1 in verticals)
+            if sides >= _FRAME_SIDES and (right - left) * (y1 - y0) >= _FRAME_MIN * h * w:
+                frames.append((left, y0, right, y1))
+    return frames
+
+
+def _frame_heading(blocks, frame, shape, header_px: int) -> int:
+    """Where a ruled frame's figure really starts: the heading standing on the rules.
+
+    A table printed as a figure carries its title above the border -- `Trading and
+    Profit and Loss Account of Ankit / for the year ended March 31, 2026`, with `Dr.`
+    and `Cr.` at the ends of the second line -- so a crop that begins at the top rule
+    hands back a ledger with no title and no sides. Absorbed one block at a time, so a
+    heading set over two lines comes whole, and bounded twice: nothing whose bottom is
+    inside the running-head band, and never more than `_HEAD_RISE` above the frame,
+    which is what keeps `290 Accountancy` off the top of the crop."""
+    x0, y0, x1, y1 = frame
+    top = y0
+    for _ in range(3):      # a heading of three lines in separate blocks is already rare
+        for b in blocks:
+            if _is_stop(b):         # running text, a section heading or another caption
+                continue
+            bx0, by0, bx1, by1 = _px(b[:4], shape)
+            if by1 < header_px or min(bx1, x1) - max(bx0, x0) <= 0:
+                continue
+            if by0 < top <= by1 + _HEAD_GAP and y0 - by0 <= _HEAD_RISE:
+                top = by0
+    for b in blocks:    # never leave half a line of type in the crop
+        if _is_stop(b):
+            continue
+        bx0, by0, bx1, by1 = _px(b[:4], shape)
+        if by1 < header_px or min(bx1, x1) - max(bx0, x0) <= 0:
+            continue
+        # `_HEAD_RISE` cuts the heading of Class 11 Accountancy Fig. 8.6 between its two
+        # lines, and the crop's padding then shows the bottom half of the first one.
+        # A box that ends inside a line of type always looks like a mistake, whether or
+        # not the line belonged to the figure, so take the whole line or none of it.
+        # Measured against the PADDED edge, which is where the crop actually starts:
+        # checking the unpadded one leaves `_PAD` of descenders behind.
+        if by0 < top and by1 > top - _PAD * _ZOOM:
+            top = by0
+    return top
+
+
+def _holds_text(frame, blocks, shape) -> bool:
+    """Is this ruled box a table -- that is, is the thing inside it made of text?
+
+    This is what keeps the rule to the case it was built for. A photograph is also a
+    drawn rectangle, and its edges are read as rules just as a table's border is, so
+    without this test the frame replaces a perfectly good ink search on every picture
+    in the corpus: measured over 60 chapters, 36 of 200 boxes moved, and while three of
+    them happened to improve, Class 12 History Fig. 6.16 was cut to the top sliver of a
+    Mughal painting by a rule printed inside the painting itself. The ink search is
+    defeated only when the figure's own content is text, which is the one thing a
+    photograph never has inside it."""
+    x0, y0, x1, y1 = frame
+    for b in blocks:
+        if not _is_stop(b):
+            continue
+        bx0, by0, bx1, by1 = _px(b[:4], shape)
+        inside = max(0, min(bx1, x1) - max(bx0, x0)) * max(0, min(by1, y1) - max(by0, y0))
+        if inside >= 0.8 * max(1, (bx1 - bx0) * (by1 - by0)):
+            return True
+    return False
+
+
+def _frame_for(frames, cap_px, blocks, shape) -> tuple[int, int, int, int] | None:
+    """The ruled table this caption belongs to: the one it sits just under, within the
+    width of. A caption further away than `_FRAME_GAP` names something else.
+
+    Only a frame ABOVE the caption counts. NCERT prints a caption under what it names,
+    and the box below a caption is the next thing on the page -- on Class 12 History
+    p. 12 it is a tinted `Matrilocal residence` note, which holds text and would
+    otherwise pass `_holds_text` and be served as Fig. 6.8."""
+    cx0, cy0, cx1, cy1 = cap_px
+    best = None
+    for x0, y0, x1, y1 in frames:
+        if min(cx1, x1) - max(cx0, x0) <= 0:      # not over the caption at all
+            continue
+        if cy0 < y1 - _RULE_TOL:                  # the caption is inside it, or under it
+            continue
+        gap = cy0 - y1
+        if gap <= _FRAME_GAP and (best is None or gap < best[0]):
+            if _holds_text((x0, y0, x1, y1), blocks, shape):
+                best = (gap, (x0, y0, x1, y1))
+    return best[1] if best else None
 
 
 def _long_rows(ink, min_run: float, max_height: int = 6):
@@ -205,9 +368,10 @@ def _reaches_past(ys, xs, cap_px) -> bool:
         (xs < cx0) | (xs >= cx1) | (ys < cy0) | (ys >= cy1)).any())
 
 
-def _figure_box(ink, cap, blocks, page_rect) -> list[float]:
+def _figure_box(ink, frames, cap, blocks, page_rect) -> list[float]:
     """Blobs of ink touching the caption, on the nearer side of it, cut at a white gutter
-    beyond which a neighbouring text panel starts."""
+    beyond which a neighbouring text panel starts -- unless the caption stands against a
+    ruled frame, which says where the figure ends without having to guess from ink."""
     import numpy as np
     from scipy import ndimage
 
@@ -217,6 +381,11 @@ def _figure_box(ink, cap, blocks, page_rect) -> list[float]:
     for x0, y0, x1, y1 in stops:
         mask[y0:y1, x0:x1] = False
     cx0, cy0, cx1, cy1 = _px(cap, mask.shape)
+    frame = _frame_for(frames, (cx0, cy0, cx1, cy1), blocks, mask.shape)
+    if frame is not None:
+        top = _frame_heading(blocks, frame, mask.shape, int(_HEADER * mask.shape[0]))
+        return _pt(min(frame[0], cx0), min(top, cy0),
+                   max(frame[2], cx1), max(frame[3], cy1), page_rect)
     mask[cy0:cy1, cx0:cx1] = True   # the caption seeds the search
     ys, xs = _attached(mask, stops, (cx0, cy0, cx1, cy1), _GAP)
     if not _reaches_past(ys, xs, (cx0, cy0, cx1, cy1)):
@@ -271,10 +440,18 @@ def _figure_box(ink, cap, blocks, page_rect) -> list[float]:
     ys, xs = ys[keep], xs[keep]
     x0, y0 = min(xs.min(), cx0), min(ys.min(), cy0)
     x1, y1 = max(xs.max() + 1, cx1), max(ys.max() + 1, cy1)
-    pad = 4
-    return [round(float(max(0.0, x0 / _ZOOM - pad)), 1), round(float(max(0.0, y0 / _ZOOM - pad)), 1),
-            round(float(min(page_rect.width, x1 / _ZOOM + pad)), 1),
-            round(float(min(page_rect.height, y1 / _ZOOM + pad)), 1)]
+    return _pt(x0, y0, x1, y1, page_rect)
+
+
+_PAD = 4            # pt of white left around a crop
+
+
+def _pt(x0, y0, x1, y1, page_rect) -> list[float]:
+    """A pixel box back in points, padded, clipped to the page."""
+    return [round(float(max(0.0, x0 / _ZOOM - _PAD)), 1),
+            round(float(max(0.0, y0 / _ZOOM - _PAD)), 1),
+            round(float(min(page_rect.width, x1 / _ZOOM + _PAD)), 1),
+            round(float(min(page_rect.height, y1 / _ZOOM + _PAD)), 1)]
 
 
 def extract_figures(pdf_path: Path, doc: SourceDoc) -> list[dict]:
@@ -295,14 +472,14 @@ def extract_figures(pdf_path: Path, doc: SourceDoc) -> list[dict]:
             for b in _blocks(page, shifted):
                 t = fix_symbol_font(b[4])
                 blocks.append((*b[:4], krutidev_to_unicode(t) if kruti else t, b[5]))
-            seen, ink = set(), None
+            seen, ink, frames = set(), None, []
             for b in blocks:
                 m = _CAPTION.match(_clean(b[4]))
                 if not m or m[2] in seen:
                     continue
                 seen.add(m[2])
                 if ink is None:
-                    ink = _ink(page)   # only pages with a caption are rendered
+                    ink, frames = _ink(page)   # only pages with a caption are rendered
                 figures.append({
                     "doc_id": doc.doc_id,
                     "pdf_page": page.number + 1,
@@ -312,7 +489,7 @@ def extract_figures(pdf_path: Path, doc: SourceDoc) -> list[dict]:
                     # the text the PDF gave, so `caption` is only ever derived from it
                     "caption": (caption := _clean(m[3])[:200]),
                     "caption_raw": caption,
-                    "bbox": (box := _figure_box(ink, b[:4], blocks, page.rect)),
+                    "bbox": (box := _figure_box(ink, frames, b[:4], blocks, page.rect)),
                     # a box this big means the figure could not be told apart from the
                     # page: show the whole page rather than a misleading crop
                     "whole_page": bool((box[2] - box[0]) * (box[3] - box[1])

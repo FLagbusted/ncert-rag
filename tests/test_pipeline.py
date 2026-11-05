@@ -1045,3 +1045,83 @@ def test_images_go_to_ollama_with_the_cpu_options():
         assert "images" not in sent["messages"][1]
     finally:
         llm_mod.urllib.request.urlopen = real
+
+
+def test_figure_box_keeps_the_first_column_of_a_table_printed_as_a_figure(tmp_path):
+    """A table printed as a figure is made of text, and text is what bounds a figure, so
+    the blob search blanked the whole first column: Class 11 Accountancy Fig. 7.3 cropped
+    `Basis of Difference` to `f Difference` and the worksheet printed that. The border is
+    the one part of a table that is drawn rather than typed, so the rules say where it
+    ends -- together with the heading standing on them, which carries the ledger's title
+    and its `Dr.`/`Cr.`, and which a crop starting at the top rule throws away."""
+    pdf = tmp_path / "ncert/class11/english/accountancy/xxac1_2026-27/ch07.pdf"
+    pdf.parent.mkdir(parents=True)
+    doc = pymupdf.open()
+    page = doc.new_page()                                   # 595 x 842
+    page.insert_text((60, 60), "290   Accountancy", fontsize=10)      # running head
+    page.insert_text((190, 150), "Trading Account of Ankit", fontsize=11)
+    page.insert_text((100, 166), "for the year ended March 31, 2026", fontsize=10)
+    top, bottom, left, right = 180, 340, 100, 500
+    page.draw_rect(pymupdf.Rect(left, top, right, bottom), color=(0, 0, 0), width=1.5)
+    page.draw_line(pymupdf.Point(300, top), pymupdf.Point(300, bottom), width=1.5)
+    page.draw_line(pymupdf.Point(left, 210), pymupdf.Point(right, 210), width=1.5)
+    page.insert_text((110, 200), "Basis of Difference", fontsize=10)  # the column headings
+    page.insert_text((310, 200), "Straight Line Method", fontsize=10)
+    # Each column as ONE textbox, which is what pymupdf hands back for a real table: the
+    # cells of a column come as a single multi-line block, long enough to read as running
+    # text -- which is exactly why the search blanked the first column and lost it.
+    page.insert_textbox(pymupdf.Rect(106, 225, 296, 335),
+                        "1. Basis of charging depreciation\n"
+                        "2. Annual depreciation charge\n"
+                        "3. Total charge against profit and loss", fontsize=10)
+    page.insert_textbox(pymupdf.Rect(306, 225, 496, 335),
+                        "Original cost of the asset\n"
+                        "Fixed amount every single year\n"
+                        "Unequal, and it rises in later years", fontsize=10)
+    page.insert_text((150, 358), "Fig. 7.3 : Comparison of the two methods", fontsize=10)
+    page.insert_textbox(pymupdf.Rect(60, 380, 540, 460),
+                        "Depreciation is charged on fixed assets over their useful life "
+                        "and the method chosen must be applied consistently. " * 2,
+                        fontsize=11)
+    page.insert_text((300, 800), "240", fontsize=10)
+    doc.save(pdf)
+
+    figs = extract_figures(pdf, parse_source_path(str(pdf.relative_to(tmp_path))))
+    assert [f["number"] for f in figs] == ["7.3"]
+    x0, y0, x1, y1 = figs[0]["bbox"]
+    assert x0 <= left and x1 >= right          # the whole table, first column included
+    # 150 is the heading's BASELINE, so the box has to start above its glyphs, not at
+    # them: a crop whose top edge lands inside a line of type reads as a mistake, and
+    # the padding is what put it there before the straddle test was measured against
+    # the padded edge.
+    assert y0 < 139 and y1 >= 358              # its own heading, whole, and the caption
+    assert y0 > 65                             # but not the running head above it
+    assert y1 < 380                            # nor the paragraph below the caption
+    assert not figs[0]["whole_page"]
+
+
+def test_a_ruled_note_under_the_caption_is_not_the_figure(tmp_path):
+    """The ruled-frame rule only looks above a caption. NCERT prints a caption under what
+    it names, so the box below one is the next thing on the page: on Class 12 History
+    p. 12 it is a tinted `Matrilocal residence` note, which is ruled and full of text and
+    would otherwise be served as Fig. 6.8 in place of the manuscript above it."""
+    pdf = tmp_path / "ncert/class12/english/history/xxhs2_2026-27/ch06.pdf"
+    pdf.parent.mkdir(parents=True)
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.draw_rect(pymupdf.Rect(180, 250, 420, 400), color=(0, 0, 0), fill=(0.9, 0.6, 0.2))
+    page.insert_text((180, 420), "Fig. 6.8 A Khojaki manuscript", fontsize=10)
+    # the tinted note: ruled, below the caption, and made of text
+    page.draw_rect(pymupdf.Rect(100, 450, 500, 560), color=(0, 0, 0), width=1.5)
+    page.insert_textbox(pymupdf.Rect(110, 460, 490, 555),
+                        "Matrilocal residence is a practice where women after marriage "
+                        "remain in their natal home with their children and the husbands "
+                        "may come to stay with them.", fontsize=11)
+    page.insert_text((300, 800), "12", fontsize=10)
+    doc.save(pdf)
+
+    figs = extract_figures(pdf, parse_source_path(str(pdf.relative_to(tmp_path))))
+    assert [f["number"] for f in figs] == ["6.8"]
+    x0, y0, x1, y1 = figs[0]["bbox"]
+    assert y0 <= 250 and x0 <= 180 and x1 >= 420    # the manuscript above the caption
+    assert y1 < 450                                  # and not the note under it
