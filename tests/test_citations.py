@@ -162,3 +162,37 @@ def test_the_eval_command_does_not_build_its_own_search():
     source = inspect.getsource(cli.cmd_eval)
     assert "retrieve(" in source
     assert ".search(" not in source
+
+
+def test_the_hindi_drawing_words_reach_only_a_hindi_question():
+    """Three Devanagari phrases sat in ANSWER_SYSTEM for every question, and that was
+    enough to make the model answer ENGLISH questions in Hindi -- 8 of 8 in a direct A/B
+    and 16-20 of 193 in every full eval run from 2026-10-31. `Answer in the language of
+    the question`, which is also in that prompt, did not hold against them."""
+    import re
+
+    from ncert_rag.generate import ANSWER_SYSTEM, HINDI_DRAW_RULE
+
+    assert not re.search(r"[ऀ-ॿ]", ANSWER_SYSTEM)
+    assert "चित्र बनाइए" in HINDI_DRAW_RULE      # the capability is kept, not dropped
+
+
+def test_an_answer_in_the_wrong_script_is_counted():
+    """The eval graded citations only, so a Hindi answer to an English question scored as
+    correct and the defect above survived five days of measurement. Script is counted,
+    not detected: an English answer may carry a Hindi term in brackets and a Hindi answer
+    may carry English technical words."""
+    from ncert_rag.cli import wrong_script
+
+    assert wrong_script("What controls stomata?",
+                        "स्टोमेटा के खुलने और बंद होने की प्रक्रिया गार्ड कोशिकाओं द्वारा होती है")
+    assert wrong_script("प्रकाश संश्लेषण क्या है?",
+                        "Photosynthesis is the process by which green plants make food.")
+    assert not wrong_script("What controls stomata?",
+                            "Guard cells control the opening and closing of the pore.")
+    assert not wrong_script("प्रकाश संश्लेषण क्या है?",
+                            "प्रकाश संश्लेषण एक प्रक्रिया है जिसमें पौधे भोजन बनाते हैं")
+    # a borrowed term in brackets is not a change of language
+    assert not wrong_script("What are stomata?",
+                            "Guard cells (गार्ड कोशिकाएँ) open the pore when they swell.")
+    assert not wrong_script("What is x?", "Short.")     # too little text to judge

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 from datetime import datetime
@@ -271,6 +272,29 @@ def _answers_it(r: dict, g: dict) -> bool:
             and contains_anchors(r.get("text", ""), g.get("anchors")))
 
 
+_DEVANAGARI = re.compile(r"[\u0900-\u097f]")
+
+
+def wrong_script(question: str, answer: str) -> bool:
+    """Is this answer written in a different script from the question that asked it?
+
+    Grading citations alone cannot see this, and that blind spot hid a real defect for
+    five days: three Devanagari phrases in the system prompt made the model answer 16-20
+    of 193 ENGLISH questions in Hindi, in every full run from 2026-10-31, and every one
+    of them was scored correct because it cited the right page (DECISIONS 63). A teacher
+    in an English-medium school does not care that the citation is right if the answer is
+    in a language their class does not read.
+
+    Devanagari is counted rather than detected: an English answer legitimately carries a
+    Hindi term in brackets, and a Hindi answer legitimately carries English technical
+    words, so the test is which script the bulk of the letters are in."""
+    letters = [c for c in answer if c.isalpha()]
+    if len(letters) < 20:
+        return False
+    dev = sum(bool(_DEVANAGARI.match(c)) for c in letters)
+    return (dev > len(letters) / 2) != bool(_DEVANAGARI.search(question))
+
+
 def cmd_eval(args):
     """Gold file lines: {"question": str, "class": 10, "subject": "science",
     "medium": "english", "book_code": "jesc1", "chapter": 6, "expected_pages": [98, 99]}
@@ -293,7 +317,7 @@ def cmd_eval(args):
     eval_settings = {**settings,
                      "retrieval": {**settings.get("retrieval", {}), "top_k": args.k}}
     total = hits = fig_total = fig_hits = failed = 0
-    outcomes, records, quoted = Counter(), [], 0
+    outcomes, records, quoted, wrong_lang = Counter(), [], 0, 0
     # Answers are streamed to the file as they are produced, not written at the end. An
     # eval is over an hour of the box's life, and the first version lost 216 finished
     # answers because question 217 timed out.
@@ -346,18 +370,22 @@ def cmd_eval(args):
                            "cites_other")
                 outcomes[outcome] += 1
                 quoted += out["quoted"]
+                off_script = wrong_script(g["question"], out["answer"])
+                wrong_lang += off_script
                 fig = None
                 if "expected_figure" in g:
                     # the figures the reader is shown, not a wider set the eval computes
                     fig = any(f["number"] == g["expected_figure"] for f in out["figures"])
                     fig_total, fig_hits = fig_total + 1, fig_hits + fig
                 rec = {**g, "outcome": outcome, "quoted": out["quoted"],
+                       "wrong_script": off_script,
                        "answer": out["answer"], "read_figures": out["read_figures"],
                        "citations": out["citations"], "figure_shown": fig}
                 records.append(rec)
                 answers_file.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 answers_file.flush()      # the next question may be the one that dies
                 print(f"  {outcome:12s} {g['question'][:60]}"
+                      + ("  [WRONG SCRIPT]" if off_script else "")
                       + (f"  (read {', '.join(out['read_figures'])})"
                          if out["read_figures"] else ""), flush=True)
         print(f"{Path(path).name}: hit@{args.k} {hit}/{len(gold)}")
@@ -374,6 +402,12 @@ def cmd_eval(args):
         if failed:
             print(f"{failed} question(s) failed outright and are counted as errors, not "
                   f"as wrong answers; they are in the file with their exception")
+        # Reported beside the headline, never folded into it: an answer in the wrong
+        # language can cite the right page, so this number moves independently and a
+        # headline that hid it is how the defect survived five days of measurement.
+        print(f"answered in the wrong script: {wrong_lang}/{n}"
+              + ("  <- a question was answered in a language it was not asked in"
+                 if wrong_lang else ""))
         print(f"cite a passage that answers the question: {right}/{n} = {right / max(1, n):.2%}"
               f" (cites_answering = a page the gold does not list but which holds every "
               f"anchor term)")

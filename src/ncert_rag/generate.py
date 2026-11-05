@@ -9,14 +9,30 @@ from .embed import _TOKEN as _WORD, tokenize
 
 ANSWER_SYSTEM = (
     "You help CBSE teachers and students. Answer ONLY from the numbered sources. "
-    "If the question asks for a drawing or a labelled diagram — in Hindi चित्र बनाइए, "
-    "नामांकित चित्र, आरेख खींचिए — do not refuse: name the "
+    "If the question asks for a drawing or a labelled diagram, do not refuse: name the "
     "parts to label and what each one does, from the sources; the book's own figure is "
     "shown to the reader separately. "
     "Write in your own words; do not copy sentences. After each claim add the source tag in "
     "square brackets, e.g. [S3]. If the sources do not cover the question, reply "
     "exactly: Not covered in the indexed books. Answer in the language of the question."
 )
+
+# The Hindi wordings of "draw a labelled diagram", added ONLY for a question that is
+# itself in Devanagari.
+#
+# These used to sit in ANSWER_SYSTEM unconditionally, and three Devanagari phrases in the
+# system prompt were enough to make gemma4:12b answer ENGLISH questions in Hindi: 8 of 8
+# in a direct A/B (four questions, two repeats, with and against the same prompt stripped
+# of them) and 16-20 of 193 English questions in every full eval run from 2026-10-31 on,
+# against 0 in every run before. `Answer in the language of the question` above did not
+# hold against them.
+#
+# Nothing caught it for five days because the eval grades citations and has no notion of
+# what language an answer is in, so those answers scored as correct and the phrases were
+# written up (open item 7) as costing "nothing measurable". They cost 8% of English
+# answers. `rag eval --answers` now reports `wrong_script` for exactly this reason.
+HINDI_DRAW_RULE = ("A drawing is asked for in Hindi as चित्र बनाइए, नामांकित चित्र or "
+                   "आरेख खींचिए; answer those the same way.")
 
 # Definitions, laws and theorem statements are worded exactly in the book and a paraphrase
 # can make them wrong, so an answer may carry one short quoted statement; the rest of it
@@ -300,6 +316,7 @@ def answer(question: str, hits: list[dict], llm, max_shared_words: int = 12,
               + (figure_block(figures, by_tag) + "\n\n" if figures else "")
               + f"QUESTION: {question}")
     system = (ANSWER_SYSTEM
+              + (" " + HINDI_DRAW_RULE if _DEVANAGARI.search(question) else "")
               + (" " + QUOTE_RULE.format(n=max_quote_words) if max_quote_words else "")
               + (" " + FIGURE_RULE if figures else "")
               + (" " + TASK_RULES[task] if task in TASK_RULES else ""))
