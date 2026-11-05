@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 516" width="880" height="516" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Serving it in a school: one resident process, a teacher page with no sign-in, a printable worksheet, and an admin surface behind one secret</title>
+  <style>
+    .box   { fill: #f6f8fa; stroke: #d0d7de; }
+    .build { fill: #ddf4ff; stroke: #54aeff; }
+    .ok    { fill: #dafbe1; stroke: #4ac26b; }
+    .fig   { fill: #fbefff; stroke: #c297ff; }
+    .sec   { fill: #ffebe9; stroke: #ff8182; }
+    .in    { fill: #fff8c5; stroke: #d4a72c; }
+    .t     { fill: #1f2328; }
+    .m     { fill: #59636e; }
+    .r     { fill: #cf222e; }
+    .line  { stroke: #8c959f; fill: none; }
+    .head  { fill: #8c959f; }
+    .dash  { stroke-dasharray: 4 3; }
+    .mono  { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    @media (prefers-color-scheme: dark) {
+      .box   { fill: #161b22; stroke: #3d444d; }
+      .build { fill: #121d2f; stroke: #1f6feb; }
+      .ok    { fill: #12261e; stroke: #238636; }
+      .fig   { fill: #1d1427; stroke: #8957e5; }
+      .sec   { fill: #25171c; stroke: #f85149; }
+      .in    { fill: #272115; stroke: #9e6a03; }
+      .t     { fill: #e6edf3; }
+      .m     { fill: #9198a1; }
+      .r     { fill: #f85149; }
+      .line  { stroke: #656c76; }
+      .head  { fill: #656c76; }
+    }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="head"/>
+    </marker>
+  </defs>
+
+  <text x="20" y="26" font-size="15" font-weight="600" class="t">4 · Serving it in a school (no internet, no sign-in)</text>
+  <text x="860" y="26" font-size="11" text-anchor="end" class="m mono">./rag serve --host 0.0.0.0 [--admin]</text>
+
+  <!-- the box -->
+  <rect x="20" y="52" width="210" height="250" rx="8" class="build"/>
+  <text x="125" y="78" text-anchor="middle" font-size="14" font-weight="600" class="t">One box in the staffroom</text>
+  <g font-size="11">
+    <text x="125" y="102" text-anchor="middle" class="m">Jetson AGX Orin, on the LAN</text>
+    <rect x="34" y="116" width="182" height="60" rx="6" class="box"/>
+    <text x="125" y="136" text-anchor="middle" font-weight="600" class="t">one resident process</text>
+    <text x="125" y="153" text-anchor="middle" class="m">index + embedder loaded once</text>
+    <text x="125" y="168" text-anchor="middle" class="m">(a cold ask pays 24 s of that)</text>
+    <rect x="34" y="188" width="182" height="46" rx="6" class="box"/>
+    <text x="125" y="207" text-anchor="middle" class="m">standard library only —</text>
+    <text x="125" y="223" text-anchor="middle" class="m">no fastapi, no uvicorn</text>
+    <text x="125" y="256" text-anchor="middle" class="m">warm answer 5–25 s</text>
+    <text x="125" y="274" text-anchor="middle" class="m">~240 answers an hour</text>
+    <text x="125" y="292" text-anchor="middle" class="m">roughly 5–8 schools per box</text>
+  </g>
+
+  <!-- teacher page -->
+  <rect x="280" y="52" width="270" height="150" rx="8" class="ok"/>
+  <text x="415" y="78" text-anchor="middle" font-size="14" font-weight="600" class="t">Teachers · no sign-in</text>
+  <g font-size="11">
+    <text x="415" y="100" text-anchor="middle" class="m">a plain page: ask, see the citation first,</text>
+    <text x="415" y="116" text-anchor="middle" class="m">open the page image, flag a wrong answer</text>
+    <text x="415" y="140" text-anchor="middle" class="m">class / subject / chapter stay set between</text>
+    <text x="415" y="156" text-anchor="middle" class="m">questions; the worksheet being built lives</text>
+    <text x="415" y="172" text-anchor="middle" class="m">in the browser, never on the server</text>
+    <text x="415" y="192" text-anchor="middle" class="t">no accounts · no pupil names · no history on the box</text>
+  </g>
+
+  <!-- api -->
+  <rect x="280" y="218" width="270" height="84" rx="8" class="box"/>
+  <text x="415" y="240" text-anchor="middle" font-size="13" font-weight="600" class="t">JSON API</text>
+  <g font-size="10.5" class="mono">
+    <text x="415" y="260" text-anchor="middle" class="t">GET /health · POST /ask</text>
+    <text x="415" y="276" text-anchor="middle" class="t">GET /figure?doc=&amp;number= → PNG</text>
+    <text x="415" y="292" text-anchor="middle" class="t">POST /worksheet.pdf</text>
+  </g>
+
+  <!-- worksheet -->
+  <rect x="600" y="52" width="260" height="110" rx="8" class="fig"/>
+  <text x="730" y="78" text-anchor="middle" font-size="14" font-weight="600" class="t">Printable worksheet</text>
+  <g font-size="11">
+    <text x="730" y="100" text-anchor="middle" class="m">questions, each with the book’s figure</text>
+    <text x="730" y="116" text-anchor="middle" class="m">and ruled space; answer key on its own</text>
+    <text x="730" y="132" text-anchor="middle" class="m">page so it can be kept back</text>
+    <text x="730" y="152" text-anchor="middle" font-size="10.5" class="m">Devanagari is shaped, not drawn glyph by glyph</text>
+  </g>
+
+  <!-- admin -->
+  <rect x="600" y="178" width="260" height="124" rx="8" class="sec"/>
+  <text x="730" y="202" text-anchor="middle" font-size="14" font-weight="600" class="t">/admin · one secret per box</text>
+  <g font-size="11">
+    <text x="730" y="222" text-anchor="middle" class="m">without <tspan class="mono">--admin</tspan> every /admin path is a 404</text>
+    <text x="730" y="242" text-anchor="middle" class="m">what the books did not answer ·</text>
+    <text x="730" y="258" text-anchor="middle" class="m">answers teachers flagged · box state</text>
+    <text x="730" y="278" text-anchor="middle" class="m">one button: archive and empty the logs</text>
+    <text x="730" y="294" text-anchor="middle" font-size="10.5" class="m">rebuilds stay at the CLI: they would hold the GPU</text>
+  </g>
+
+  <!-- arrows -->
+  <g class="line" stroke-width="1.5">
+    <path d="M231,127 h47" marker-end="url(#a)"/>
+    <path d="M231,258 h47" marker-end="url(#a)"/>
+    <path d="M551,107 h47" marker-end="url(#a)"/>
+    <path d="M551,258 h47" marker-end="url(#a)"/>
+    <path d="M415,203 v13" class="dash" marker-end="url(#a)"/>
+  </g>
+
+  <!-- the risk note -->
+  <rect x="20" y="326" width="840" height="92" rx="8" class="in"/>
+  <text x="40" y="350" font-size="13" font-weight="600" class="t">Plain HTTP on a LAN is a risk acceptance, not a mitigation</text>
+  <g font-size="11.5">
+    <text x="40" y="372" class="m">Anyone on the segment can read the page and the secret, so a box that mounts <tspan class="mono">--admin</tspan> needs Tailscale or a local certificate in front of it.</text>
+    <text x="40" y="390" class="m">The page says so at the top of every session. The gate itself: scrypt (~0.6 s), an opaque session cookie, a per-session CSRF token, an exact Origin</text>
+    <text x="40" y="406" class="m">match against <tspan class="mono">--origin</tspan>, and a lockout — ten wrong guesses in fifteen minutes locks the box for fifteen.</text>
+  </g>
+
+  <text x="20" y="446" font-size="11.5" class="m">There is no recovery path for the secret other than <tspan class="mono">./rag admin-secret --rotate</tspan> at the machine. That is deliberate: a user table is the</text>
+  <text x="20" y="464" font-size="11.5" class="m">one thing that would put a box holding no personal data back inside the DPDP Act, so the box has one secret, not one account per person.</text>
+  <text x="20" y="492" font-size="11.5" class="m">The same code answers <tspan class="mono">./rag ask</tspan>, the server and <tspan class="mono">./rag eval</tspan> — one path, so what is measured is what ships.</text>
+</svg>

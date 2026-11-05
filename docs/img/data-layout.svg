@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 410" width="880" height="410" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>Data layout: one folder per tenant with sources, extracted, chunks, index, outputs and logs</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 470" width="880" height="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Data layout: one folder per tenant with sources, extracted, chunks, index, figures, auth, outputs and logs</title>
   <style>
     .box   { fill: #f6f8fa; stroke: #d0d7de; }
     .in    { fill: #fff8c5; stroke: #d4a72c; }
     .build { fill: #ddf4ff; stroke: #54aeff; }
     .ok    { fill: #dafbe1; stroke: #4ac26b; }
+    .fig   { fill: #fbefff; stroke: #c297ff; }
+    .sec   { fill: #ffebe9; stroke: #ff8182; }
     .t     { fill: #1f2328; }
     .m     { fill: #59636e; }
     .line  { stroke: #8c959f; fill: none; }
@@ -14,6 +16,8 @@
       .in    { fill: #272115; stroke: #9e6a03; }
       .build { fill: #121d2f; stroke: #1f6feb; }
       .ok    { fill: #12261e; stroke: #238636; }
+      .fig   { fill: #1d1427; stroke: #8957e5; }
+      .sec   { fill: #25171c; stroke: #f85149; }
       .t     { fill: #e6edf3; }
       .m     { fill: #9198a1; }
       .line  { stroke: #656c76; }
@@ -24,60 +28,76 @@
 
   <!-- tree lines -->
   <g class="line" stroke-width="1.5">
-    <path d="M200,207 H230"/>
-    <path d="M230,66 V346"/>
-    <path d="M230,66 H260"/><path d="M230,122 H260"/><path d="M230,178 H260"/>
-    <path d="M230,234 H260"/><path d="M230,290 H260"/><path d="M230,346 H260"/>
+    <path d="M200,218 H230"/>
+    <path d="M230,57 V379"/>
+    <path d="M230,57 H260"/><path d="M230,103 H260"/><path d="M230,149 H260"/>
+    <path d="M230,195 H260"/><path d="M230,241 H260"/><path d="M230,287 H260"/>
+    <path d="M230,333 H260"/><path d="M230,379 H260"/>
   </g>
 
   <!-- root -->
-  <rect x="20" y="189" width="180" height="36" rx="8" class="box"/>
-  <text x="110" y="212" text-anchor="middle" font-size="12" font-weight="600" class="t mono">data/tenants/school/</text>
+  <rect x="20" y="200" width="180" height="36" rx="8" class="box"/>
+  <text x="110" y="223" text-anchor="middle" font-size="12" font-weight="600" class="t mono">data/tenants/school/</text>
 
   <!-- folders -->
   <g font-size="12" font-weight="600" class="mono">
-    <rect x="260" y="49" width="120" height="34" rx="7" class="in"/>
-    <text x="320" y="70" text-anchor="middle" class="t">sources/</text>
-    <rect x="260" y="105" width="120" height="34" rx="7" class="build"/>
-    <text x="320" y="126" text-anchor="middle" class="t">extracted/</text>
-    <rect x="260" y="161" width="120" height="34" rx="7" class="build"/>
-    <text x="320" y="182" text-anchor="middle" class="t">chunks/</text>
-    <rect x="260" y="217" width="120" height="34" rx="7" class="build"/>
-    <text x="320" y="238" text-anchor="middle" class="t">index/</text>
-    <rect x="260" y="273" width="120" height="34" rx="7" class="ok"/>
-    <text x="320" y="294" text-anchor="middle" class="t">outputs/</text>
-    <rect x="260" y="329" width="120" height="34" rx="7" class="box"/>
-    <text x="320" y="350" text-anchor="middle" class="t">logs/</text>
+    <rect x="260" y="40" width="120" height="34" rx="7" class="in"/>
+    <text x="320" y="61" text-anchor="middle" class="t">sources/</text>
+    <rect x="260" y="86" width="120" height="34" rx="7" class="build"/>
+    <text x="320" y="107" text-anchor="middle" class="t">extracted/</text>
+    <rect x="260" y="132" width="120" height="34" rx="7" class="build"/>
+    <text x="320" y="153" text-anchor="middle" class="t">chunks/</text>
+    <rect x="260" y="178" width="120" height="34" rx="7" class="build"/>
+    <text x="320" y="199" text-anchor="middle" class="t">index/</text>
+    <rect x="260" y="224" width="120" height="34" rx="7" class="fig"/>
+    <text x="320" y="245" text-anchor="middle" class="t">figures/</text>
+    <rect x="260" y="270" width="120" height="34" rx="7" class="sec"/>
+    <text x="320" y="291" text-anchor="middle" class="t">auth/</text>
+    <rect x="260" y="316" width="120" height="34" rx="7" class="ok"/>
+    <text x="320" y="337" text-anchor="middle" class="t">outputs/</text>
+    <rect x="260" y="362" width="120" height="34" rx="7" class="box"/>
+    <text x="320" y="383" text-anchor="middle" class="t">logs/</text>
   </g>
 
   <!-- what is inside -->
   <g font-size="11.5">
-    <text x="400" y="62" font-size="11" class="t mono">ncert/class10/english/science/jesc1_2026-27/ch06.pdf</text>
-    <text x="400" y="79" class="m">PDFs, symlinked from Dataset/ · LICENCE_BASIS.yaml per publisher</text>
+    <text x="400" y="53" font-size="11" class="t mono">ncert/class10/english/science/jesc1_2026-27/ch06.pdf</text>
+    <text x="400" y="70" class="m">PDFs, symlinked from Dataset/ · LICENCE_BASIS.yaml per publisher</text>
 
-    <text x="400" y="118" font-size="11" class="t mono">…/ch06.pages.jsonl</text>
-    <text x="400" y="135" class="m">one record per page: text, printed page number, needs_ocr</text>
+    <text x="400" y="99" font-size="11" class="t mono">…/ch06.pages.jsonl</text>
+    <text x="400" y="116" class="m">one record per page: text, printed page number, needs_ocr</text>
 
-    <text x="400" y="174" font-size="11" class="t mono">…/ch06.chunks.jsonl</text>
-    <text x="400" y="191" class="m">~220-word passages tagged with class, subject, chapter, pages</text>
+    <text x="400" y="145" font-size="11" class="t mono">…/ch06.chunks.jsonl</text>
+    <text x="400" y="162" class="m">~220-word passages tagged with class, subject, chapter, pages</text>
 
-    <text x="400" y="230" font-size="11" class="t mono">vectors.npy · meta.jsonl · bm25.json · manifest.json</text>
-    <text x="400" y="247" class="m">the searchable index that ./rag ask and ./rag paper read</text>
+    <text x="400" y="191" font-size="11" class="t mono">vectors.npy · meta.jsonl · bm25.json · manifest.json</text>
+    <text x="400" y="208" class="m">the searchable index that ./rag ask and ./rag serve read</text>
 
-    <text x="400" y="286" class="t">question papers and answer keys</text>
-    <text x="400" y="303" class="m">written by ./rag paper</text>
+    <text x="400" y="237" font-size="11" class="t mono">…/ch06.figures.jsonl</text>
+    <text x="400" y="254" class="m">page, box and caption per figure — the picture is cropped on demand</text>
 
-    <text x="400" y="342" font-size="11" class="t mono">provenance.jsonl · query logs</text>
-    <text x="400" y="359" class="m">which file, its sha256, licence basis and date, for audits</text>
+    <text x="400" y="283" font-size="11" class="t mono">admin.json · keys.json</text>
+    <text x="400" y="300" class="m">0600. Only the scrypt hash of this box’s one admin secret, never the secret</text>
+
+    <text x="400" y="329" class="t">question papers, answer keys, archived logs</text>
+    <text x="400" y="346" class="m">written by ./rag paper and by the admin page’s one button</text>
+
+    <text x="400" y="375" font-size="11" class="t mono">provenance.jsonl · flags.jsonl · abstentions.jsonl · admin-audit.log</text>
+    <text x="400" y="392" class="m">what came from where, what a teacher marked wrong, what the books did not answer</text>
   </g>
 
   <!-- legend -->
   <g font-size="11" class="m">
-    <rect x="20" y="386" width="12" height="12" rx="3" class="in"/>
-    <text x="38" y="396">your books (input)</text>
-    <rect x="170" y="386" width="12" height="12" rx="3" class="build"/>
-    <text x="188" y="396">built by ./rag ingest</text>
-    <rect x="330" y="386" width="12" height="12" rx="3" class="ok"/>
-    <text x="348" y="396">generated for teachers</text>
+    <rect x="20" y="420" width="12" height="12" rx="3" class="in"/>
+    <text x="38" y="430">your books (input)</text>
+    <rect x="160" y="420" width="12" height="12" rx="3" class="build"/>
+    <text x="178" y="430">built by ./rag ingest</text>
+    <rect x="310" y="420" width="12" height="12" rx="3" class="fig"/>
+    <text x="328" y="430">figure index (no images)</text>
+    <rect x="480" y="420" width="12" height="12" rx="3" class="sec"/>
+    <text x="498" y="430">secret hash only</text>
+    <rect x="610" y="420" width="12" height="12" rx="3" class="ok"/>
+    <text x="628" y="430">generated for teachers</text>
   </g>
+  <text x="20" y="452" font-size="11" class="m">Nothing here is in git: the books, the index and the logs all stay on the box. No teacher accounts and no pupil names are stored anywhere in this tree.</text>
 </svg>

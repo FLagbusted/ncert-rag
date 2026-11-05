@@ -3,6 +3,28 @@
 Cited Q&A and CBSE-pattern question papers over NCERT textbooks (classes 9–12), running
 fully offline. Answers cite book, chapter and printed page.
 
+**What it is, in one paragraph.** A single box — a Jetson in the staffroom, or any machine
+with a GPU — holds all 154 NCERT textbooks for classes 9–12 and answers questions about
+them. Every answer quotes a passage and says which book, chapter and *printed* page it
+came from, so a teacher can check it against the physical book. It shows the book's own
+diagrams alongside the answer, and it will print the lot as a worksheet with an answer key.
+Nothing leaves the building: no internet, no accounts, no pupil names, no cloud API.
+
+**Who it is for.** Teachers preparing lessons, worksheets and unit tests, in English, Hindi
+or Sanskrit medium. They do not sign in and they are not asked to learn anything: they type
+a question and get an answer with the page number next to it.
+
+**What it is not.** Not a chatbot for pupils, and not a general-knowledge model. If the
+books do not answer the question it says so rather than inventing something — and the
+questions it had to refuse are collected, so a head teacher can see what the shelf is
+missing.
+
+**Contents** — [How it works](#how-it-works) · [Setup](#1-setup-one-command) ·
+[Use it](#3-use-it) · [Serve it to a school](#serve-it-one-resident-process) ·
+[The admin surface](#the-admin-surface-one-secret-per-box) ·
+[Settings](#settings-configsettingsyaml) · [Data layout](#data-layout) ·
+[Decisions and why](docs/DECISIONS.md)
+
 ## How it works
 
 <p align="center"><img src="docs/img/ingest.svg" width="100%" alt="Build the index: books, import, extract, chunk, index"></p>
@@ -14,7 +36,12 @@ and stored in a hybrid index (`BAAI/bge-m3` vectors for meaning, BM25 for exact 
 
 A question searches that index both ways, the two rankings are fused (RRF), and the six best
 passages go to the local LLM (`gemma4:12b` via Ollama, or Claude). The answer must cite them,
-and a copy guard stops it from reproducing the book verbatim.
+and a copy guard holds it to one quote's worth of the book's own words in total.
+
+The same passages carry the book's **figures**. Only the page, the box on it and the caption
+are stored — about 200 bytes a figure — and the picture is cropped out of the PDF when it is
+asked for, so the index costs no image storage. If the text alone cannot answer and the model
+can see images, those crops are attached and the question is asked a second time.
 
 Books: [IWontHug/ncert-textbooks](https://huggingface.co/datasets/IWontHug/ncert-textbooks)
 on Hugging Face (official NCERT chapter PDFs), topped up from ncert.nic.in: 154 books for
@@ -80,12 +107,16 @@ guard cells, which swell to open the pore when water flows into them and shrink 
 (~70 s on the AGX Orin, mostly model loading.)
 
 A citation names the book it came from, by code always and by title where
-`src/ncert_rag/books.py` has one: class, subject and medium do not identify a book, since
-most of this corpus sits in a (class, subject, medium) group holding more than one. Here
-the title would only repeat the subject, so it is left out; where it carries something the
-line does not already say, it reads `Class 12 Political-Science — Politics in India since
+`src/ncert_rag/books.py` has one (138 of the 154 books today). This matters more than it
+looks: class, subject and medium do **not** identify a book here — 52 of the 81
+(class, subject, medium) groups hold more than one, and 254 (class, subject, medium,
+chapter) labels name two different books — so `Ch. 4, p. 3` alone could send a teacher to
+the wrong book. On screen the page image is one press away; on a printed worksheet the
+code is all they have. Above, the title would only repeat the subject so it is dropped;
+where it says something new it reads `Class 12 Political-Science — Politics in India since
 Independence (leps2, english, 2026-27)`. Run `python scripts/citation_ambiguity.py
-<tenant>` for the counts on your own corpus.
+<tenant>` for the counts on your own corpus, and `python scripts/book_titles.py <tenant>`
+to draft a title for a book the table does not have.
 
 ```bash
 ./rag ask   --tenant school --class 11 --subject physics --chapters 8 "What is Young's modulus?"
@@ -112,6 +143,8 @@ Figures:
 ```
 
 ### Serve it (one resident process)
+
+<p align="center"><img src="docs/img/serve.svg" width="100%" alt="Serving it in a school: one resident process, a teacher page with no sign-in, a printable worksheet, and an admin surface behind one secret"></p>
 
 ```bash
 ./rag serve --tenant school                 # http://127.0.0.1:8000
