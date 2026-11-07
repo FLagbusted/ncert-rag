@@ -42,5 +42,28 @@ fi
 echo "== Index (slow on CPU: allow an hour or more)"
 ./rag init --tenant "$TENANT"
 ./rag import-ncert --tenant "$TENANT" Dataset
+
+# The one step a script must not take for a school. NCERT material may only be indexed
+# once the school declares the basis on which it holds it, so the template is put in
+# place and setup stops here rather than running an hour of work that indexes nothing.
+BASIS="data/tenants/$TENANT/sources/ncert/LICENCE_BASIS.yaml"
+if [ ! -f "$BASIS" ]; then
+  mkdir -p "$(dirname "$BASIS")"
+  cp config/LICENCE_BASIS.example.yaml "$BASIS"
+  cat <<MSG
+
+== One step left, and only the school can take it
+The books are in place, but nothing is indexed yet: a school has to declare the basis
+on which it holds this material. A copy of the template is now at
+
+  $BASIS
+
+Open it, set `basis` (school_own_copy or written_permission), `declared_by` and `date`,
+then run ./setup.sh $TENANT again. It carries on from here.
+MSG
+  exit 1
+fi
+
+./rag check  --tenant "$TENANT"
 ./rag ingest --tenant "$TENANT"
 echo "Done. Try: ./rag ask --tenant $TENANT --class 10 --subject science \"What is the function of the stomata?\""

@@ -66,6 +66,12 @@ That makes `.venv`, installs Ollama if it is missing, pulls the two models, down
 books, and builds the index for the tenant — `school` above. Indexing takes minutes on a
 GPU, an hour or more on a CPU; running setup again skips what is already done.
 
+**It will stop once, on purpose.** NCERT material may only be indexed after the school
+says on what basis it holds it, and no script can sign that for you. Setup puts the
+template at `data/tenants/<tenant>/sources/ncert/LICENCE_BASIS.yaml`, tells you so, and
+stops. Fill in `basis` (`school_own_copy` or `written_permission`), `declared_by` and
+`date`, then run `./setup.sh school` again and it carries on from there.
+
 While the Hugging Face dataset is private, sign in first:
 `.venv/bin/hf auth login` (Windows: `.venv\Scripts\hf.exe auth login`).
 

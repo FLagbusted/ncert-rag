@@ -63,6 +63,25 @@ def tenant(tmp_path):
     return t
 
 
+
+def test_ingest_that_indexes_nothing_exits_nonzero(tenant, capsys, monkeypatch):
+    """`setup.sh` ran `rag ingest` and then printed "Done. Try: ./rag ask ...". With the
+    licence declaration unsigned, ingest indexed nothing, said so in one line among
+    hundreds and exited 0 — so a school could follow the README, wait an hour for the
+    books to download and be told it had worked. Found by running the instructions
+    against a clean clone rather than by reading them."""
+    from ncert_rag import cli
+
+    (tenant.dir("sources") / "ncert/LICENCE_BASIS.yaml").unlink()
+    monkeypatch.setattr(cli, "_ctx", lambda args: (SETTINGS, tenant, ALLOW))
+    args = type("Args", (), {"jobs": 1, "redo": False})()
+
+    code = cli.cmd_ingest(args)
+    out = capsys.readouterr().out
+    assert code == 1, "books on disk and nothing indexed must not report success"
+    assert "Nothing was indexed" in out and "LICENCE_BASIS" in out
+
+
 def test_path_parsing_and_allowlist():
     d = parse_source_path("ncert/class10/hindi/science/jhsc1_2026-27/ch06.pdf")
     assert (d.cls, d.medium, d.chapter, d.edition) == (10, "hindi", 6, "2026-27")

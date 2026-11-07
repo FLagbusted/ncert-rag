@@ -75,6 +75,14 @@ def cmd_ingest(args):
     settings, tenant, allowlist = _ctx(args)
     stats = ingest(tenant, settings, allowlist, jobs=args.jobs, redo=args.redo)
     print(json.dumps({k: v for k, v in stats.items() if k != "problems"}))
+    if not stats["docs"] and stats.get("problems"):
+        # Books on disk and nothing indexed is a failure, and this used to exit 0 — so
+        # `setup.sh` printed "Done. Try: ./rag ask ..." over a box that knows nothing.
+        # The commonest cause by far is the licence declaration the school has to sign.
+        print("\nNothing was indexed. Why:")
+        for problem in stats["problems"][:10]:
+            print(f"  - {problem}")
+        return 1
 
 
 def cmd_reindex(args):
