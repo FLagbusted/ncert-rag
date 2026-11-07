@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NCERT answers</title>
+<style>
+ :root { color-scheme: light dark; --fg:#111; --bg:#fff; --mut:#666; --line:#ddd; --accent:#1a4f8a }
+ @media (prefers-color-scheme: dark) {
+   :root { --fg:#e8e8e8; --bg:#161718; --mut:#9a9a9a; --line:#333; --accent:#8ab4f8 } }
+ * { box-sizing: border-box }
+ body { margin:0 auto; padding:24px 16px; max-width:52rem; background:var(--bg); color:var(--fg);
+        font:16px/1.55 system-ui, sans-serif }
+ h1 { font-size:1.15rem; margin:0 0 1rem; font-weight:600 }
+ form { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)) }
+ textarea { grid-column:1/-1; min-height:4.5rem; font:inherit; padding:8px;
+            border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg) }
+ select, button { font:inherit; padding:7px; border:1px solid var(--line); border-radius:6px;
+                  background:var(--bg); color:var(--fg) }
+ button { grid-column:1/-1; background:var(--accent); color:#fff; border:0; font-weight:600;
+          cursor:pointer; padding:10px }
+ button[disabled] { opacity:.6; cursor:progress }
+ #out { margin-top:20px; white-space:pre-wrap }
+ .cite { color:var(--mut); font-size:.85rem; margin-top:10px }
+ .cite div { margin:2px 0 }
+ figure { margin:16px 0 0; border-top:1px solid var(--line); padding-top:12px }
+ figure img { max-width:100%; border:1px solid var(--line); border-radius:4px; background:#fff }
+ figcaption { color:var(--mut); font-size:.85rem; margin-top:4px }
+ .took { color:var(--mut); font-size:.78rem; margin-top:14px }
+ .bar { display:flex; justify-content:space-between; align-items:baseline; gap:12px }
+ .plain { background:none; color:var(--accent); border:1px solid var(--line); font-weight:600;
+          padding:7px 12px; grid-column:auto; width:auto; cursor:pointer; border-radius:6px }
+ .plain:hover { border-color:var(--accent) }
+ #add { margin-top:14px }
+ #ws[hidden] { display:none }
+ #ws { margin-top:22px; border-top:2px solid var(--line); padding-top:14px }
+ #ws h2 { font-size:1rem; margin:0 0 10px }
+ #ws .opts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px }
+ #ws input[type=text] { flex:1 1 14rem; font:inherit; padding:7px; border-radius:6px;
+                        border:1px solid var(--line); background:var(--bg); color:var(--fg) }
+ #ws label { color:var(--mut); font-size:.85rem; display:flex; gap:5px; align-items:center }
+ .item { border:1px solid var(--line); border-radius:6px; padding:10px; margin-bottom:10px }
+ .item textarea { width:100%; min-height:3rem; font:inherit; padding:6px; border-radius:4px;
+                  border:1px solid var(--line); background:var(--bg); color:var(--fg) }
+ .item .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px }
+ .item .row button { padding:4px 9px; font-size:.85rem; background:none; color:var(--fg);
+                     border:1px solid var(--line); border-radius:4px; cursor:pointer }
+ .chip { font-size:.78rem; color:var(--mut); border:1px solid var(--line); border-radius:999px;
+         padding:3px 9px }
+ .ans { color:var(--mut); font-size:.85rem; margin-top:6px; white-space:pre-wrap }
+ /* The citation is the product: a teacher who cannot reach the page cannot use the answer
+    in front of a class, so the sources sit above the text and carry the page buttons. */
+ .src { border:1px solid var(--accent); border-left-width:4px; border-radius:6px;
+        padding:10px 12px; margin-bottom:6px }
+ .src .lbl { font-weight:600; font-size:.92rem }
+ .src .row { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; align-items:center }
+ .src button { font:inherit; font-size:.82rem; padding:3px 10px; cursor:pointer;
+               border:1px solid var(--line); border-radius:999px; background:none;
+               color:var(--accent); font-weight:600 }
+ .src button:hover { border-color:var(--accent) }
+ .src button[aria-pressed=true] { background:var(--accent); color:#fff; border-color:var(--accent) }
+ /* The page is opened to be read, so it keeps its full size and scrolls inside its own
+    box: left to grow, one page pushes the answer and the figures off the screen. */
+ .pagebox { margin-top:10px; max-height:72vh; overflow:auto }
+ .pagebox img { max-width:100%; border:1px solid var(--line); border-radius:4px; background:#fff }
+ .verify { font-size:.85rem; color:var(--mut); margin:10px 0 16px; padding-left:10px;
+           border-left:3px solid var(--line) }
+ .qshead { font-size:.85rem; color:var(--mut); margin:4px 0 10px }
+ .qcard { border:1px solid var(--line); border-radius:6px; padding:12px 14px; margin:0 0 12px }
+ .qtop { font-size:.78rem; color:var(--mut); text-transform:uppercase;
+         letter-spacing:.04em; margin-bottom:6px }
+ .qbody { white-space:pre-wrap; margin-bottom:8px }
+ .qopts { margin:0 0 8px; padding-left:1.6em; list-style-type:lower-alpha }
+ .qopts li { margin:3px 0 }
+ .qans { white-space:pre-wrap; margin:6px 0; font-size:.94rem }
+ .qcite { color:var(--mut); font-size:.82rem; margin-top:6px }
+ .qcard summary { cursor:pointer; font-size:.85rem; color:var(--accent) }
+ .qcard button { width:auto; margin-top:10px; padding:5px 10px; font-size:.82rem }
+ .tasks { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px }
+ .tasks button { flex:0 0 auto; width:auto; grid-column:auto; background:none;
+                 color:var(--accent); border:1px solid var(--line); font-weight:600;
+                 padding:7px 12px; font-size:.88rem }
+ .tasks button:hover { border-color:var(--accent) }
+ .ctx { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+ .ctx select { flex:1 1 7rem }
+ .ctx .note { font-size:.78rem; color:var(--mut); flex:1 1 100% }
+ .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; align-items:center }
+ .acts button { width:auto; grid-column:auto }
+ #flagnote { font:inherit; padding:7px; border:1px solid var(--line); border-radius:6px;
+             background:var(--bg); color:var(--fg); flex:1 1 16rem }
+ .said { font-size:.85rem; color:var(--mut) }
+</style>
+<div class="bar">
+  <h1>NCERT answers <span style="font-weight:400;color:var(--mut)">— cited to book, chapter and page</span></h1>
+  <button type="button" class="plain" id="toggle">Worksheet (0)</button>
+</div>
+<form id="f">
+  <div class="ctx">
+    <select id="cls"><option value="">Any class</option></select>
+    <select id="subject"><option value="">Any subject</option></select>
+    <select id="medium"><option value="">Any medium</option>
+      <option>english</option><option>hindi</option><option>sanskrit</option></select>
+    <select id="chapter"><option value="">Any chapter</option></select>
+    <span class="note" id="ctxnote">The lesson is remembered on this device — set it once a period.</span>
+  </div>
+  <textarea id="q" placeholder="Ask a question, or: Draw a labelled diagram of the human eye" required></textarea>
+  <button id="go">Ask</button>
+  <div class="tasks">
+    <button type="button" data-task="explain">Explain</button>
+    <button type="button" data-task="simplify">Simplify</button>
+    <button type="button" data-task="points">Key points</button>
+    <button type="button" data-task="questions">Board questions</button>
+  </div>
+</form>
+<div id="out"></div>
+<section id="ws" hidden>
+  <h2>Worksheet</h2>
+  <div class="opts">
+    <input type="text" id="title" placeholder="Worksheet title — e.g. Class 10 Science: Light">
+    <label>writing lines <select id="lines">
+      <option>0</option><option>2</option><option selected>4</option>
+      <option>6</option><option>8</option></select></label>
+    <label><input type="checkbox" id="key" checked> answer key</label>
+  </div>
+  <div id="items"></div>
+  <div class="opts">
+    <button type="button" class="plain" id="pdf">Download PDF</button>
+    <button type="button" class="plain" id="clear">Remove all</button>
+    <span class="chip" id="wsnote">questions print first; the key starts on its own page</span>
+  </div>
+</section>
+<script>
+const $ = id => document.getElementById(id);
+
+/* The lesson the teacher is on, kept on this device. Retyping the class and the subject
+   for every question was ranked above every security concern as the thing that makes a
+   teacher stop using a tool like this, and the server still learns nothing about them. */
+const CTX = "ncert-context";
+let ctx = {};
+try { ctx = JSON.parse(localStorage.getItem(CTX) || "{}"); } catch (e) { ctx = {}; }
+const saveCtx = () => { try { localStorage.setItem(CTX, JSON.stringify(ctx)); } catch (e) {} };
+
+fetch("health").then(r => r.json()).then(h => {
+  for (const c of h.classes) $("cls").add(new Option("Class " + c, c));
+  for (const s of h.subjects) $("subject").add(new Option(s, s));
+  for (const k of ["cls", "subject", "medium"]) if (ctx[k]) $(k).value = ctx[k];
+  loadChapters();
+});
+
+for (const k of ["cls", "subject", "medium"]) {
+  $(k).onchange = () => { ctx[k] = $(k).value; ctx.chapter = ""; saveCtx(); loadChapters(); };
+}
+$("chapter").onchange = () => { ctx.chapter = $("chapter").value; saveCtx(); };
+
+/* Chapters come from the index, so one that was never ingested is never offered.
+   Picking a class and then a subject starts two of these a moment apart, and both clear
+   the list and then append to it: without the sequence number the slower reply wins and
+   the teacher is offered the chapters of the lesson they just moved off. */
+let chapterSeq = 0;
+async function loadChapters() {
+  const sel = $("chapter"), mine = ++chapterSeq;
+  sel.textContent = ""; sel.add(new Option("Any chapter", ""));
+  if (!$("cls").value || !$("subject").value) { sel.disabled = true; return; }
+  sel.disabled = false;
+  const p = new URLSearchParams({ class: $("cls").value, subject: $("subject").value });
+  if ($("medium").value) p.set("medium", $("medium").value);
+  try {
+    const d = await (await fetch("chapters?" + p)).json();
+    if (mine !== chapterSeq) return;      // a newer lesson was chosen while this was away
+    for (const c of d.chapters || [])
+      sel.add(new Option("Ch. " + c.chapter + " (" + c.book_code + ")", c.chapter));
+    if (ctx.chapter) sel.value = ctx.chapter;
+  } catch (e) { /* the lesson picker is a convenience; asking works without it */ }
+}
+
+/* Buttons that open a printed page of the book, and a box to put it in. Shared by the
+   citation and by a figure: a crop answers "which diagram", and the page it was cut from
+   answers "what does the book say about it", which is the question a teacher is really
+   checking before standing in front of a class. */
+function pageToggle(docId, pages, label) {
+  const row = document.createElement("div"); row.className = "row";
+  const shown = document.createElement("div"); shown.className = "pagebox";
+  for (const p of pages || []) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = "See page " + p;
+    b.setAttribute("aria-pressed", "false");
+    b.onclick = () => {
+      const was = b.getAttribute("aria-pressed") === "true";
+      for (const other of row.querySelectorAll("button"))
+        other.setAttribute("aria-pressed", "false");
+      shown.textContent = "";
+      if (was) return;                      // pressing it again puts the page away
+      b.setAttribute("aria-pressed", "true");
+      const img = document.createElement("img");
+      img.loading = "lazy"; img.alt = "Page " + p + " of " + label;
+      img.src = "page?doc=" + encodeURIComponent(docId) + "&page=" + encodeURIComponent(p);
+      img.onerror = () => { shown.textContent = "That page could not be opened."; };
+      shown.append(img);
+    };
+    row.append(b);
+  }
+  return { row, shown };
+}
+
+/* The citation, with the page behind it one press away. */
+function sourceCard(s, out) {
+  const box = document.createElement("div"); box.className = "src";
+  const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = s.label;
+  const { row, shown } = pageToggle(s.doc_id, s.pages, s.label);
+  box.append(lbl, row, shown); out.append(box);
+}
+
+let busy = false;
+async function run(task) {
+  if (busy) return;
+  busy = true;
+  $("go").disabled = true; $("go").textContent = "Reading the books…";
+  $("out").textContent = "";
+  try {
+    const body = { question: $("q").value, medium: $("medium").value || null,
+                   subject: $("subject").value || null,
+                   class: $("cls").value ? Number($("cls").value) : null,
+                   chapters: $("chapter").value ? [Number($("chapter").value)] : null,
+                   task: task };
+    const r = await fetch("ask", { method: "POST", body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    const out = $("out");
+
+    /* Sources first, carrying the page buttons: an answer a teacher cannot check against
+       the book is one they cannot stand behind in front of a class. */
+    for (const s of d.sources || []) sourceCard(s, out);
+    if (!(d.sources || []).length && d.citations.length) {
+      const c = document.createElement("div"); c.className = "cite";
+      for (const line of d.citations) {
+        const one = document.createElement("div"); one.textContent = line; c.append(one);
+      }
+      out.append(c);
+    }
+    if (d.citations.length) {
+      const v = document.createElement("div"); v.className = "verify";
+      v.textContent = "Open the page and read it before you use this with a class — the "
+                    + "answer is written by a model from these pages, not copied from them.";
+      out.append(v);
+    }
+
+    /* Board questions arrive as a list, each with its own marks and citation, so they
+       render as cards a teacher can read one at a time -- not as one wall of prose. */
+    if (d.questions && d.questions.length) {
+      const wrap = document.createElement("div"); wrap.className = "qs";
+      const total = d.questions.reduce((n, q) => n + (q.marks || 0), 0);
+      const head = document.createElement("div"); head.className = "qshead";
+      head.textContent = d.questions.length + " questions, " + total + " marks";
+      wrap.append(head);
+      for (const q of d.questions) {
+        const card = document.createElement("div"); card.className = "qcard";
+        const top = document.createElement("div"); top.className = "qtop";
+        top.textContent = (q.type || "") + " · " + (q.marks || 0)
+                        + (q.marks === 1 ? " mark" : " marks");
+        const body = document.createElement("div"); body.className = "qbody";
+        body.textContent = q.question;
+        card.append(top, body);
+        if (q.options && q.options.length) {
+          const ol = document.createElement("ol"); ol.className = "qopts";
+          for (const o of q.options) {
+            const li = document.createElement("li"); li.textContent = o; ol.append(li);
+          }
+          card.append(ol);
+        }
+        /* The model answer is the marking scheme; it is folded away so the question can be
+           shown to a class without the answer on the same screen. */
+        const det = document.createElement("details");
+        const sum = document.createElement("summary"); sum.textContent = "Model answer";
+        const ansd = document.createElement("div"); ansd.className = "qans";
+        ansd.textContent = q.answer;
+        det.append(sum, ansd);
+        if (q.citations && q.citations.length) {
+          const c = document.createElement("div"); c.className = "qcite";
+          c.textContent = q.citations.join(" · ");
+          det.append(c);
+        }
+        card.append(det);
+        const one = document.createElement("button");
+        one.type = "button"; one.className = "plain";
+        one.textContent = "Add to worksheet";
+        one.onclick = () => {
+          put({ question: q.question, answer: q.answer,
+                citations: q.citations || [], figures: [] });
+          save(); draw(); $("ws").hidden = false;
+          one.textContent = "Added ✓"; one.disabled = true;
+        };
+        card.append(one);
+        wrap.append(card);
+      }
+      out.append(wrap);
+    } else {
+      const ans = document.createElement("div"); ans.textContent = d.answer; out.append(ans);
+    }
+
+    for (const f of d.figures) {
+      const fig = document.createElement("figure");
+      const img = document.createElement("img");
+      img.loading = "lazy"; img.alt = f.caption;
+      img.src = "figure?doc=" + encodeURIComponent(f.doc_id) + "&number=" + encodeURIComponent(f.number);
+      const cap = document.createElement("figcaption");
+      cap.textContent = "Fig. " + f.number + " " + f.caption + " — " + f.where;
+      fig.append(img, cap);
+      /* the page the figure was cut from: a crop loses the paragraph beside it, which is
+         where the book explains the thing the diagram shows */
+      if (f.doc_id && f.page) {
+        const { row, shown } = pageToggle(f.doc_id, [f.page], "Fig. " + f.number);
+        fig.append(row, shown);
+      }
+      out.append(fig);
+    }
+
+    const acts = document.createElement("div"); acts.className = "acts";
+    const add = document.createElement("button");
+    add.type = "button"; add.className = "plain"; add.id = "add";
+    const many = (d.questions || []).length;
+    add.textContent = many ? "Add all " + many + " to worksheet" : "Add to worksheet";
+    add.onclick = () => {
+      if (many) {
+        for (const q of d.questions) {
+          put({ question: q.question, answer: q.answer,
+                citations: q.citations || [], figures: [] });
+        }
+      } else {
+        put({ question: body.question.trim(), answer: d.answer, citations: d.citations,
+              figures: d.figures.map(f => ({ doc_id: f.doc_id, number: f.number,
+                                             caption: f.caption })) });
+      }
+      save(); draw(); $("ws").hidden = false;
+      add.textContent = "Added ✓"; add.disabled = true;
+    };
+    /* Flagging is the only thing a teacher writes to this box. The note is asked for in a
+       field, not a browser prompt: a modal blocks the page on a shared machine. */
+    const flag = document.createElement("button");
+    flag.type = "button"; flag.className = "plain"; flag.textContent = "Flag as wrong";
+    const note = document.createElement("input");
+    note.id = "flagnote"; note.hidden = true;
+    note.placeholder = "What is wrong with it? (optional)";
+    const said = document.createElement("span"); said.className = "said";
+    flag.onclick = async () => {
+      if (note.hidden) {
+        note.hidden = false; note.focus(); flag.textContent = "Send report"; return;
+      }
+      flag.disabled = true;
+      try {
+        const r2 = await fetch("flag", { method: "POST", body: JSON.stringify({
+          question: body.question, answer: d.answer, citations: d.citations,
+          task: body.task, note: note.value }) });
+        const j = await r2.json();
+        said.textContent = r2.ok ? "Reported — thank you."
+                                 : "Could not report: " + (j.error || r2.statusText);
+      } catch (err) {
+        said.textContent = "Could not report: " + err.message;
+      }
+      note.value = ""; note.hidden = true;
+      flag.textContent = "Flagged ✓";
+    };
+    acts.append(add, flag, note, said);
+    out.append(acts);
+
+    const t = document.createElement("div"); t.className = "took";
+    t.textContent = (d.read_figures && d.read_figures.length
+                     ? "Read from " + d.read_figures.join(", ") + " — " : "")
+                  + (d.task ? d.task + " — " : "") + d.took_ms + " ms";
+    out.append(t);
+  } catch (err) {
+    $("out").textContent = "Error: " + err.message;
+  } finally {
+    busy = false;
+    $("go").disabled = false; $("go").textContent = "Ask";
+  }
+}
+
+$("f").onsubmit = e => { e.preventDefault(); run(null); };
+for (const b of document.querySelectorAll(".tasks button")) {
+  b.onclick = () => { if ($("q").value.trim()) run(b.dataset.task); };
+}
+
+/* The worksheet lives in this browser and never on the server: it is the teacher's
+   working copy, and keeping it here is what lets the server hold nothing personal. */
+const KEY = "ncert-worksheet";
+let sheet = [];
+try { sheet = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { sheet = []; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(sheet)); } catch (e) {} };
+/* Adding one card and then "Add all" must not print the same question twice: the per-card
+   button disables itself, but the bulk one cannot see that. */
+const put = item => {
+  const q = (item.question || "").trim();
+  if (sheet.some(s => (s.question || "").trim() === q)) return false;
+  sheet.push(item);
+  return true;
+};
+
+function draw() {
+  $("toggle").textContent = "Worksheet (" + sheet.length + ")";
+  const list = $("items"); list.textContent = "";
+  sheet.forEach((item, i) => {
+    const el = document.createElement("div"); el.className = "item";
+    const q = document.createElement("textarea");
+    q.value = item.question;                       // the teacher rewrites it before printing
+    q.oninput = () => { item.question = q.value; save(); };
+    const row = document.createElement("div"); row.className = "row";
+    const button = (label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.onclick = fn; return b;
+    };
+    const move = d => { sheet.splice(i + d, 0, sheet.splice(i, 1)[0]); save(); draw(); };
+    row.append(button("↑", () => i && move(-1)),
+               button("↓", () => i < sheet.length - 1 && move(1)),
+               button("Remove", () => { sheet.splice(i, 1); save(); draw(); }));
+    (item.figures || []).forEach((f, j) => {
+      row.append(button("Fig. " + f.number + " ×",
+                        () => { item.figures.splice(j, 1); save(); draw(); }));
+    });
+    el.append(q, row);
+    if (item.answer) {
+      const a = document.createElement("div"); a.className = "ans";
+      a.textContent = item.answer;
+      el.append(a);
+    }
+    list.append(el);
+  });
+  $("pdf").disabled = !sheet.length;
+}
+
+$("toggle").onclick = () => { $("ws").hidden = !$("ws").hidden; };
+$("clear").onclick = () => { sheet = []; save(); draw(); };
+$("pdf").onclick = async () => {
+  const b = $("pdf");
+  b.disabled = true; b.textContent = "Building…";
+  try {
+    const spec = { title: $("title").value.trim() || "Worksheet",
+                   subtitle: new Date().toLocaleDateString(),
+                   lines: Number($("lines").value), answer_key: $("key").checked,
+                   items: sheet };
+    const r = await fetch("worksheet.pdf", { method: "POST", body: JSON.stringify(spec) });
+    if (!r.ok) throw new Error((await r.json()).error || r.statusText);
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = (spec.title || "worksheet") + ".pdf";
+    a.click(); URL.revokeObjectURL(url);
+    $("wsnote").textContent = "Downloaded — check it before copying";
+  } catch (err) {
+    $("wsnote").textContent = "Could not build the PDF: " + err.message;
+  } finally {
+    b.disabled = false; b.textContent = "Download PDF";
+  }
+};
+draw();
+if (sheet.length) $("ws").hidden = false;
+</script>

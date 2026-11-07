@@ -7,6 +7,7 @@ from __future__ import annotations
 import http.client
 import json
 import threading
+from pathlib import Path
 from functools import partial
 
 import pytest
@@ -85,6 +86,61 @@ def _post(httpd, body: bytes, headers: dict | None = None, path: str = "/ask"):
     out = (r.status, json.loads(r.read() or b"{}"))
     c.close()
     return out
+
+
+def _page_calls(name: str) -> set[tuple[str, str]]:
+    """(method, path) for every endpoint a page asks for: fetch() calls and the two
+    image sources. The teacher page uses paths relative to `/`, so they are made
+    absolute here the way a browser would."""
+    import re
+    from ncert_rag.serve import _web
+
+    html = _web(name)
+    calls = set()
+    for m in re.finditer(r'fetch\(\s*"([^"?]+)', html):
+        tail = html[m.end():m.end() + 120]
+        calls.add(("POST" if '"POST"' in tail.split("fetch(")[0] else "GET", m.group(1)))
+    for m in re.finditer(r'src\s*=\s*"([a-z.]+)\?', html):
+        calls.add(("GET", m.group(1)))
+    return {(meth, path if path.startswith("/") else "/" + path) for meth, path in calls}
+
+
+def _routes() -> set[str]:
+    """Every path literal the handler dispatches on, read off its own source."""
+    import inspect
+    import re
+    from ncert_rag.serve import Handler
+
+    src = inspect.getsource(Handler.do_GET) + inspect.getsource(Handler.do_POST)
+    found = set(re.findall(r'"(/[a-z./]*)"', src))
+    assert {"/health", "/ask", "/admin"} <= found, "route extraction stopped working"
+    return found
+
+
+def test_every_endpoint_the_teacher_page_calls_is_one_the_server_serves():
+    """The page and the handler are the two halves of one contract and nothing checked
+    they still agreed: the JS was 453 lines inside a Python string, so renaming a route
+    broke the teacher's page silently while every endpoint test went on passing."""
+    calls = _page_calls("teacher.html")
+    assert {("GET", "/health"), ("POST", "/ask"), ("POST", "/worksheet.pdf"),
+            ("GET", "/figure"), ("GET", "/page")} <= calls      # the page really asks
+    routes = _routes()
+    assert {path for _, path in calls} <= routes
+
+
+def test_the_pages_are_files_on_disk_and_are_served_whole(server):
+    """They are files now, not string constants (change 69). A page that fails to load
+    must fail at import, where it is seen, not on the first teacher to open the box."""
+    from ncert_rag.serve import PAGE, _web
+
+    assert (Path(__file__).resolve().parent.parent
+            / "src/ncert_rag/web/teacher.html").read_text(encoding="utf-8") == PAGE
+    httpd, _ = server
+    c = _conn(httpd)
+    c.request("GET", "/")
+    body = c.getresponse().read().decode()
+    c.close()
+    assert body == _web("teacher.html")
 
 
 def test_page_and_health(server):

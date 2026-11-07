@@ -633,3 +633,22 @@ def test_a_lesson_nobody_set_says_so(tmp_path):
     logs.mkdir()
     coverage.log_abstention(logs, "anything", {}, None, None)
     assert coverage.report(logs)["by_lesson"] == [{"lesson": "(no lesson set)", "count": 1}]
+
+
+def test_every_endpoint_the_admin_page_calls_is_one_the_server_mounts():
+    """The admin page's JavaScript lives in `web/admin.html` (change 69) and the routes
+    live in `serve.py`; nothing but this checks they still name the same paths. The page
+    is the only client these four endpoints have."""
+    import inspect
+    import re
+
+    from ncert_rag.serve import Handler, _web
+
+    html = _web("admin.html")
+    asked = set(re.findall(r'fetch\(\s*"(/admin[a-z/]*)"', html))
+    assert {"/admin/login", "/admin/logout", "/admin/report",
+            "/admin/reports/clear"} == asked
+    src = inspect.getsource(Handler._admin_get) + inspect.getsource(Handler._admin_post)
+    served = set(re.findall(r'"(/admin[a-z/]*)"', src))
+    assert "/admin/login" in served, "route extraction stopped working"
+    assert asked <= served

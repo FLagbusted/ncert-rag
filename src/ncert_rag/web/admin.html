@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NCERT answers - box admin</title>
+<style>
+ :root { color-scheme: light dark; --fg:#111; --bg:#fff; --mut:#666; --line:#ddd; --accent:#1a4f8a }
+ @media (prefers-color-scheme: dark) {
+   :root { --fg:#e8e8e8; --bg:#161718; --mut:#9a9a9a; --line:#333; --accent:#8ab4f8 } }
+ * { box-sizing: border-box }
+ body { margin:0 auto; padding:24px 16px; max-width:52rem; background:var(--bg); color:var(--fg);
+        font:16px/1.55 system-ui, sans-serif }
+ h1 { font-size:1.15rem; margin:0 0 .25rem; font-weight:600 }
+ h2 { font-size:1rem; margin:1.75rem 0 .5rem; font-weight:600 }
+ p.sub { color:var(--mut); margin:0 0 1.5rem; font-size:.9rem }
+ label { display:block; font-size:.9rem; color:var(--mut); margin-bottom:.35rem }
+ input { width:100%; font:inherit; padding:10px; min-height:44px; border:1px solid var(--line);
+         border-radius:6px; background:var(--bg); color:var(--fg) }
+ button { font:inherit; padding:10px 16px; min-height:44px; border:1px solid var(--accent);
+          border-radius:6px; background:var(--accent); color:#fff; cursor:pointer }
+ button.quiet { background:transparent; color:var(--accent) }
+ button[disabled] { opacity:.55; cursor:default }
+ table { border-collapse:collapse; width:100%; font-size:.95rem }
+ th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line);
+          vertical-align:top }
+ th { color:var(--mut); font-weight:600; font-size:.85rem }
+ td.n { text-align:right; width:4rem; font-variant-numeric:tabular-nums }
+ /* A key/value table needs its key column pinned, or at 390 px the label takes the width
+    and "2026-11-01 17:04" wraps onto three lines. */
+ table.kv td:first-child { width:10.5rem }
+ .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+ .note { color:var(--mut); font-size:.85rem }
+ /* A reported answer is four fields, and four columns at 390 px puts one word on a line.
+    It is a block instead, which reads the same on a phone and on a staffroom laptop. */
+ .flag { border-bottom:1px solid var(--line); padding:8px 0 }
+ .flag b { font-weight:600 }
+ .flag .meta { color:var(--mut); font-size:.85rem; margin-top:2px }
+ .warn { border:1px solid var(--line); border-left:3px solid var(--accent); padding:10px 12px;
+         border-radius:4px; margin:1rem 0; font-size:.9rem }
+ .err { color:#b00020 } @media (prefers-color-scheme: dark) { .err { color:#ff8a80 } }
+</style>
+<h1>Box admin</h1>
+<p class="sub" id="who">One secret for this box, not one per person. Teachers never sign in.</p>
+
+<section id="gate">
+  <form id="login" autocomplete="off">
+    <label for="secret">Admin secret for this box</label>
+    <input id="secret" type="password" autocomplete="current-password" maxlength="128"
+           spellcheck="false">
+    <p class="row" style="margin-top:10px"><button id="go">Open admin</button>
+      <span id="said" class="note"></span></p>
+  </form>
+  <p class="note">Lost it? There is no recovery by design. Run
+    <code>rag admin-secret --tenant &lt;school&gt; --rotate</code> at the box.</p>
+</section>
+
+<section id="panel" hidden>
+  <div class="warn" id="transport"></div>
+  <h2>What the book doesn't cover</h2>
+  <p class="note" id="totals"></p>
+  <div id="topics"></div>
+  <h2>Where the gaps are</h2>
+  <div id="lessons"></div>
+  <h2>Answers teachers reported wrong</h2>
+  <div id="flags"></div>
+  <h2>This box</h2>
+  <div id="box"></div>
+  <p class="row" style="margin-top:1.5rem">
+    <button id="clear" class="quiet">Archive and clear the reports</button>
+    <button id="out" class="quiet">Sign out</button>
+    <span id="did" class="note"></span></p>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let csrf = null;
+
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function table(head, rows, cls) {
+  if (!rows.length) return '<p class="note">Nothing yet.</p>';
+  return "<table" + (cls ? ' class="' + cls + '"' : "") + "><tr>"
+    + head.map(h => "<th>" + esc(h) + "</th>").join("") + "</tr>" +
+    rows.map(r => "<tr>" + r.map((c, i) =>
+      '<td' + (i === r.length - 1 && typeof c === "number" ? ' class="n"' : "") + ">" +
+      esc(c) + "</td>").join("") + "</tr>").join("") + "</table>";
+}
+
+// "2026-11-04T20:02:48+00:00" is correct and unreadable in a 390 px column.
+const when = s => String(s || "").replace("T", " ").replace(/(\+00:00|Z)$/, "").slice(0, 16);
+const kib = n => n >= 1 ? n + " KiB" : "under 1 KiB";
+const cap = n => n >= 1024 ? (n / 1024) + " MiB" : n + " KiB";
+
+function render(d) {
+  $("gate").hidden = true; $("panel").hidden = false;
+  $("transport").innerHTML = location.protocol === "https:"
+    ? "This page is encrypted."
+    : "<b>Plain HTTP.</b> Anyone on this network segment can read this page and the "
+    + "secret you just typed. Use it over Tailscale or a local certificate, never on an "
+    + "open network.";
+  $("totals").textContent = d.report.abstentions + " question(s) the books did not answer, "
+    + d.report.flagged + " answer(s) reported wrong"
+    + (d.report.first ? ", " + when(d.report.first) + " to " + when(d.report.last) : "")
+    + (d.report.unreadable_lines ? " (" + d.report.unreadable_lines
+       + " unreadable line(s))" : "") + ".";
+  $("topics").innerHTML = table(["Question nobody could answer", "Asked"],
+    d.report.topics.map(t => [t.question, t.asked]));
+  $("lessons").innerHTML = table(["Lesson", "Unanswered"],
+    d.report.by_lesson.map(l => [l.lesson, l.count]))
+    + (d.report.flags_by_lesson.length
+       ? "<h2>Reported answers by lesson</h2>" + table(["Lesson", "Reports"],
+           d.report.flags_by_lesson.map(l => [l.lesson, l.count])) : "");
+  $("flags").innerHTML = d.report.recent_flags.length
+    ? d.report.recent_flags.map(f => '<div class="flag"><b>' + esc(f.question) + "</b>"
+        + (f.note ? "<div>" + esc(f.note) + "</div>" : "")
+        + '<div class="meta">' + esc(f.lesson) + " &middot; " + esc(when(f.at))
+        + "</div></div>").join("")
+    : '<p class="note">Nothing yet.</p>';
+  $("box").innerHTML = table(["", ""], [
+    ["School (tenant)", d.box.tenant], ["Chunks in the index", d.box.chunks],
+    ["Index built", when(d.box.index_built) || "unknown"],
+    ["Figures indexed", d.box.figures + " in " + d.box.figure_chapters + " chapters"],
+    ["Report log", kib(d.box.abstentions_kib) + " of " + cap(d.box.abstentions_max_kib)],
+    ["Flag log", kib(d.box.flags_kib) + " of " + cap(d.box.flags_max_kib)],
+    ["Open admin sessions", d.box.sessions]], "kv");
+}
+
+async function load() {
+  const r = await fetch("/admin/report", { headers: { "Accept": "application/json" } });
+  if (r.status === 401) { $("gate").hidden = false; $("panel").hidden = true; return false; }
+  if (!r.ok) { $("said").textContent = "Could not load: " + r.statusText; return false; }
+  const d = await r.json();
+  csrf = d.csrf; render(d); return true;
+}
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  $("go").disabled = true; $("said").className = "note";
+  $("said").textContent = "Checking...";
+  try {
+    const r = await fetch("/admin/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: $("secret").value })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $("said").className = "note err"; $("said").textContent = j.error || r.statusText; }
+    else { $("secret").value = ""; $("said").textContent = ""; await load(); }
+  } catch (err) {
+    $("said").className = "note err"; $("said").textContent = err.message;
+  } finally { $("go").disabled = false; }
+};
+
+$("out").onclick = async () => {
+  await fetch("/admin/logout", {
+    method: "POST", body: "{}",
+    headers: { "X-CSRF-Token": csrf || "", "Content-Type": "application/json" } });
+  csrf = null; location.reload();
+};
+
+$("clear").onclick = async () => {
+  $("did").className = "note"; $("did").textContent = "Archiving...";
+  try {
+    const r = await fetch("/admin/reports/clear", {
+      method: "POST", headers: { "X-CSRF-Token": csrf || "", "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $("did").className = "note err"; $("did").textContent = j.error || r.statusText; }
+    else { $("did").textContent = "Archived to " + j.archived.join(" and ") + "."; await load(); }
+  } catch (err) {
+    $("did").className = "note err"; $("did").textContent = err.message;
+  }
+};
+
+load();
+</script>
