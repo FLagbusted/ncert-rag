@@ -146,6 +146,32 @@ the book's figure and ruled space to write on, answer key on its own page so it 
 back. The PDF carries a Devanagari font with it, because Hindi has to be shaped properly,
 not written letter by letter.
 
+### Keep it running
+
+Started by hand, `serve` stops when you close the terminal — fine for a trial, not for a
+staffroom. To have it come back by itself after a reboot or a power cut:
+
+```bash
+mkdir -p ~/.config/systemd/user && cp deploy/ncert-rag.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now ncert-rag
+sudo loginctl enable-linger $USER     # without this it waits until someone logs in
+```
+
+Edit the paths in the file first if the repo is not in `~/rag/ncert-rag`. When it is not
+answering, three commands say why:
+
+```bash
+systemctl --user status ncert-rag        # is it running, and what did it say as it died
+curl -s localhost:8000/health            # is it loaded (chunk count) or still starting
+journalctl --user -u ncert-rag -n 50     # one line per request, and any error
+```
+
+For about 25 seconds after a restart nothing answers at all: the index and the embedder
+load before the port opens, so a browser says it cannot connect rather than waiting. When
+`/health` replies, it is ready.
+
+
 ## The admin page
 
 ```bash
