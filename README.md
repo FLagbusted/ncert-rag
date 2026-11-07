@@ -72,8 +72,17 @@ template at `data/tenants/<tenant>/sources/ncert/LICENCE_BASIS.yaml`, tells you 
 stops. Fill in `basis` (`school_own_copy` or `written_permission`), `declared_by` and
 `date`, then run `./setup.sh school` again and it carries on from there.
 
-While the Hugging Face dataset is private, sign in first:
-`.venv/bin/hf auth login` (Windows: `.venv\Scripts\hf.exe auth login`).
+**Where the books come from.** Setup tries three things in order, and any one is enough:
+
+1. **A folder you already have.** Put the official chapter PDFs under `Dataset/` and setup
+   skips downloading entirely — the route for a school with the books on a USB stick, or a
+   second box being set up from the first.
+2. **Hugging Face**, if you have access to the dataset. It is private, so this works only
+   for accounts that have been given it: `.venv/bin/hf auth login` (Windows:
+   `.venv\Scripts\hf.exe auth login`). Without access this step fails and setup carries on.
+3. **ncert.nic.in**, which needs no account and is what most people will use.
+   `scripts/fetch_ncert.py` pulls each book's chapter zip, retries the drops, and fills in
+   whatever the other two routes missed.
 
 <details>
 <summary>The same steps by hand</summary>
