@@ -99,6 +99,28 @@ _GLYPH_WORD = re.compile(r"[ऀ-ॿÀ-ÿ]+")
 _CLUSTERS = _CONSONANTS + [a + "्" + b for a in _CONSONANTS for b in _CONSONANTS]
 _CLUSTERS += [c + "्" for c in _CLUSTERS]
 
+# Codes read off the printed page, per book, for the case the vote cannot reach: a code
+# the font table never had, whose word no other book prints whole (change 55). The vote
+# needs a repair the corpus spells out somewhere, and a legacy font breaks the same word
+# in every book that uses it, so these can only come from the page. Each line carries the
+# word the book prints, which is the evidence -- a reading nobody can check is a guess.
+# The same byte means different things in different fonts, so this is keyed by book.
+_BOOK_GLYPHS: dict[str, dict[str, str]] = {
+    # Class 12 Sociology (Hindi), ch03 p.53: eight half-consonants the font numbers in the
+    # Latin-1 range. Not a linear offset -- 0xD0 is ल् and 0xD3 व्, which no arithmetic
+    # gives -- so every one is read, not extrapolated.
+    "lhsy1": {
+        "Ö": "स्",   # िहÖसा / संÖथाएँ / Öवयं / संÖकृित -> हिस्सा, संस्थाएँ, स्वयं, संस्कृति
+        "Å": "ध्",   # मÅय / अÅययन -> मध्य, अध्ययन
+        "Õ": "ष्",   # भिवÕय / (दृ)िÕट -> भविष्य, दृष्टि
+        "Ó": "व्",   # Óयवसायाें -> व्यवसायों
+        "Ð": "ल्",   # कÐचर -> कल्चर
+        "Ê": "ब्",   # ट्राइÊस -> ट्राइब्स
+        "È": "प्",   # Èयार -> प्यार
+        "É": "फ्",   # सॉÉटवेयर -> सॉफ्टवेयर
+    },
+}
+
 
 def glyph_maps(books: dict[str, list[str]]) -> dict[str, dict[str, str]]:
     """Book -> {Latin-1 glyph run -> Devanagari cluster}. A cluster wins when it turns at
@@ -131,6 +153,9 @@ def glyph_maps(books: dict[str, list[str]]) -> dict[str, dict[str, str]]:
     for book, gl in broken.items():
         m = {g: decide(words, g) or corpus[g] for g, words in gl.items()}
         maps[book] = {g: r for g, r in m.items() if r}
+        # a code read off the printed page outranks the vote: the vote is evidence from
+        # other books' spelling, this is evidence from the book itself
+        maps[book].update(_BOOK_GLYPHS.get(book, {}))
     return maps
 
 

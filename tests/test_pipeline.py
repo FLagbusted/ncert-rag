@@ -167,6 +167,27 @@ def test_ligature_codes_mapped_per_book():
     assert repair_glyphs("Ïoto naïve", maps["a"]) == "Ïoto naïve"   # Latin words untouched
 
 
+def test_a_code_read_off_the_printed_page_outranks_the_vote():
+    """The vote can only learn a code the corpus prints whole somewhere, and a legacy font
+    breaks the same word in every book that uses it, so some codes can only be read off the
+    page. lhsy1's eight are in `_BOOK_GLYPHS`; the vote must not be able to overrule them,
+    and they must not leak into another book, where the same byte means something else."""
+    from ncert_rag.extract import _BOOK_GLYPHS
+
+    assert _BOOK_GLYPHS["lhsy1"]["Ö"] == "स्"
+    books = {"lhsy1": ["िहÖसा संÖथाएँ Öवयं मÅय भिवÕय कÐचर"],
+             "other": ["िहÖसा संÖथाएँ"]}
+    maps = glyph_maps(books)
+    assert maps["lhsy1"]["Ö"] == "स्" and maps["lhsy1"]["Å"] == "ध्"
+    assert "Ö" not in maps["other"]          # another book's font, another meaning
+    # the glyph is repaired; the pre-base ि is NOT reordered, which is this book's other
+    # defect and is not what this table is for (िहस्सा, not हिस्सा)
+    assert repair_glyphs("िहÖसा और संÖकृित", maps["lhsy1"]) == "िहस्सा और संस्कृित"
+    # a vote that disagreed would still lose: the page beats other books' spelling
+    loud = {"lhsy1": ["िहÖसा"] * 40, "z": ["हिОसा"] * 40}
+    assert glyph_maps(loud)["lhsy1"]["Ö"] == "स्"
+
+
 def test_an_eval_survives_one_failed_question_and_keeps_the_answers(tenant, capsys,
                                                                      monkeypatch, tmp_path):
     """A 218-question eval is over an hour of the box's life. The first version held every
