@@ -77,12 +77,19 @@ stops. Fill in `basis` (`school_own_copy` or `written_permission`), `declared_by
 1. **A folder you already have.** Put the official chapter PDFs under `Dataset/` and setup
    skips downloading entirely — the route for a school with the books on a USB stick, or a
    second box being set up from the first.
-2. **Hugging Face**, if you have access to the dataset. It is private, so this works only
-   for accounts that have been given it: `.venv/bin/hf auth login` (Windows:
-   `.venv\Scripts\hf.exe auth login`). Without access this step fails and setup carries on.
-3. **ncert.nic.in**, which needs no account and is what most people will use.
-   `scripts/fetch_ncert.py` pulls each book's chapter zip, retries the drops, and fills in
-   whatever the other two routes missed.
+2. **A Hugging Face mirror.** `DATASET_REPO` names it and defaults to the maintainer's,
+   which is private — so for anyone else this step fails and setup carries on to 3. The
+   point of a mirror is that **ncert.nic.in goes down, and drops large zips when it is
+   up**; a copy you control does not. Once a box has the books, make your own:
+
+   ```bash
+   .venv/bin/hf upload <you>/ncert-textbooks Dataset --repo-type dataset --private
+   DATASET_REPO=<you>/ncert-textbooks ./setup.sh school     # on the next box
+   ```
+   (`hf auth login` first; re-running the upload resumes where it stopped.)
+3. **ncert.nic.in**, which needs no account. `scripts/fetch_ncert.py` pulls each book's
+   chapter zip, retries the drops, and fills in whatever the routes above missed. If the
+   site is down this is the step that fails, which is what routes 1 and 2 are for.
 
 <details>
 <summary>The same steps by hand</summary>
