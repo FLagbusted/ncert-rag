@@ -36,6 +36,11 @@ questions are kept, so a head teacher can see what the shelf is missing.
 | [![English answer on how guard cells open and close stomata, with the cited NCERT figure](docs/demo/stomata-english.png)](docs/demo/stomata-english.png) | [![Hindi answer about guard cells with citations to the English and Hindi editions of NCERT Class 10 Science](docs/demo/stomata-hindi.png)](docs/demo/stomata-hindi.png) |
 | [Watch the English stomata demo (MP4)](docs/demo/stomata-english.mp4) | [Watch the Hindi stomata demo (MP4)](docs/demo/stomata-hindi.mp4) |
 
+| Class 10 Maths · Arithmetic progressions | कक्षा 10 संस्कृतम् · शुचिपर्यावरणम् |
+| --- | --- |
+| [![Cited Class 10 Maths answer using an arithmetic progression to sum the first 40 positive multiples of 3](docs/demo/maths-arithmetic-progression.png)](docs/demo/maths-arithmetic-progression.png) | [![Sanskrit answer about pollution in शुचिपर्यावरणम् with a citation to Class 10 शेमुषी](docs/demo/sanskrit-shuchiparyavaranam.png)](docs/demo/sanskrit-shuchiparyavaranam.png) |
+| [Watch the Maths worked example (MP4)](docs/demo/maths-arithmetic-progression.mp4) | [Watch the Sanskrit question and answer (MP4)](docs/demo/sanskrit-shuchiparyavaranam.mp4) |
+
 See the [worksheet panel](docs/demo/worksheet-panel.png) and the [Hindi-labelled stomata diagram](docs/demo/stomata-hindi-diagram.png).
 
 ## How it works
