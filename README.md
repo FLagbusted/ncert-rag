@@ -35,7 +35,8 @@ questions are kept, so a head teacher can see what the shelf is missing.
 | --- | --- |
 | [![English answer on how guard cells open and close stomata, with the cited NCERT figure](docs/demo/stomata-english.png)](docs/demo/stomata-english.png) | [![Hindi answer about guard cells with citations to the English and Hindi editions of NCERT Class 10 Science](docs/demo/stomata-hindi.png)](docs/demo/stomata-hindi.png) |
 | [Watch the English stomata demo (MP4)](docs/demo/stomata-english.mp4) | [Watch the Hindi stomata demo (MP4)](docs/demo/stomata-hindi.mp4) |
-| [See the opened textbook page](docs/demo/stomata-textbook-page.png) | [See the Hindi-labelled stomata diagram](docs/demo/stomata-hindi-diagram.png) |
+
+See the [worksheet panel](docs/demo/worksheet-panel.png) and the [Hindi-labelled stomata diagram](docs/demo/stomata-hindi-diagram.png).
 
 ## How it works
 
