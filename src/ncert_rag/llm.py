@@ -117,7 +117,8 @@ def get_llm(settings: dict):
         return AnthropicLLM(cfg.get("anthropic_model", "claude-sonnet-5-5"))
     if provider == "ollama":
         return OllamaLLM(cfg.get("ollama_url", "http://localhost:11434"),
-                         cfg.get("ollama_model", "gemma4:12b"), cfg.get("num_ctx", 16384),
+                         os.environ.get("MODEL") or cfg.get("ollama_model", "gemma4:12b"),
+                         cfg.get("num_ctx", 16384),
                          cfg.get("temperature", 0.3), cfg.get("think", False),
                          cfg.get("vision_options"), cfg.get("timeout_seconds", 300),
                          cfg.get("vision_timeout_seconds", 1200))

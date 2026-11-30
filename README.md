@@ -7,7 +7,7 @@ and the printed page it came from. Runs offline, on one machine.
 154 NCERT textbooks for classes 9–12 and answers questions about them. Every answer says
 which book, chapter and *printed* page it came from, so you can check it against the book on
 the shelf. It shows the book's own diagrams next to the answer, and prints the lot as a
-worksheet with an answer key. Nothing leaves the building: no internet, no accounts, no
+worksheet with an answer key. During classroom use it needs no internet, no teacher accounts, and no
 pupil names, no cloud service.
 
 **Who it is for.** Teachers making lessons, worksheets and unit tests, in English, Hindi or
@@ -50,46 +50,79 @@ crafts books are left out. Neither the books nor `data/` are in this repo.
 
 ## Setup
 
-**Linux / macOS / Jetson**
+Run setup on **one** computer that will serve the teacher page. Install Git and Python 3.10+
+first. On Windows, use PowerShell and make sure `winget` is available. The first setup needs
+internet for dependencies, models and any textbook downloads.
+
 ```bash
-git clone https://github.com/FLagbusted/ncert-rag && cd ncert-rag
-./setup.sh school
+git clone https://github.com/FLagbusted/ncert-rag.git
+cd ncert-rag
 ```
 
-**Windows 10/11** (PowerShell; needs Python 3.10+ from python.org)
-```powershell
-git clone https://github.com/FLagbusted/ncert-rag; cd ncert-rag
-powershell -ExecutionPolicy Bypass -File setup.ps1 -Tenant school
-```
+### Fast setup with the private Hugging Face release
 
-That makes `.venv`, installs Ollama if it is missing, pulls the two models, downloads the
-books, and builds the index for the tenant — `school` above. Indexing takes minutes on a
-GPU, an hour or more on a CPU; running setup again skips what is already done.
+Use this route if you have read access to the [private prepared dataset](https://huggingface.co/datasets/IWontHug/ncert-rag-ready).
+It includes **1,250 NCERT chapters for Classes 9–12**, the **45,293 prepared chunks**,
+and the search index. Setup downloads the files and skips extraction and embedding.
+Allow about 4 GB for the download and additional space for the index, Python dependencies
+and both models.
 
-**It will stop once, on purpose.** NCERT material may only be indexed after the school
-says on what basis it holds it, and no script can sign that for you. Setup puts the
-template at `data/tenants/<tenant>/sources/ncert/LICENCE_BASIS.yaml`, tells you so, and
-stops. Fill in `basis` (`school_own_copy` or `written_permission`), `declared_by` and
-`date`, then run `./setup.sh school` again and it carries on from there.
+1. Start setup. On the first run, it creates
+   `data/tenants/school/sources/ncert/LICENCE_BASIS.yaml` and stops for the school declaration.
 
-**Where the books come from.** Setup tries three things in order, and any one is enough:
-
-1. **A folder you already have.** Put the official chapter PDFs under `Dataset/` and setup
-   skips downloading entirely — the route for a school with the books on a USB stick, or a
-   second box being set up from the first.
-2. **A Hugging Face mirror.** `DATASET_REPO` names it and defaults to the maintainer's,
-   which is private — so for anyone else this step fails and setup carries on to 3. The
-   point of a mirror is that **ncert.nic.in goes down, and drops large zips when it is
-   up**; a copy you control does not. Once a box has the books, make your own:
-
+   **Linux / macOS / Jetson**
    ```bash
-   .venv/bin/hf upload <you>/ncert-textbooks Dataset --repo-type dataset --private
-   DATASET_REPO=<you>/ncert-textbooks ./setup.sh school     # on the next box
+   ./setup.sh school --prepared
    ```
-   (`hf auth login` first; re-running the upload resumes where it stopped.)
-3. **ncert.nic.in**, which needs no account. `scripts/fetch_ncert.py` pulls each book's
-   chapter zip, retries the drops, and fills in whatever the routes above missed. If the
-   site is down this is the step that fails, which is what routes 1 and 2 are for.
+
+   **Windows PowerShell**
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File setup.ps1 -Tenant school -Prepared
+   ```
+
+2. A school representative fills in `basis` (`school_own_copy` or `written_permission`),
+   `declared_by`, and `date`. Include `reference` if using written permission.
+3. Sign in with a Hugging Face account that can read the private dataset. Use
+   `.venv/bin/hf auth login` on Linux/macOS or `.\.venv\Scripts\hf.exe auth login`
+   on Windows. If you already have a read token for the dataset, you can set `HF_TOKEN`
+   in your setup environment instead. Each installer should use their own authorized account
+   or a scoped read token supplied through a secure channel.
+4. Run the same setup command again. Once it prints `Done`, [open the teacher page](#serve-it).
+
+If the matching NCERT chapter PDFs are already on the computer, set `DATASET_DIR` to
+their folder to avoid downloading the PDFs again. Setup checks that they match the prepared
+index. Use a new tenant name to install alongside a tenant with an existing index.
+
+### Build the index from your own books
+
+Use `./setup.sh school` on Linux/macOS/Jetson or
+`powershell -ExecutionPolicy Bypass -File setup.ps1 -Tenant school` on Windows.
+Fill in the school declaration when setup asks, then rerun the same command.
+Allow an hour or more for CPU indexing.
+
+**Choose where to get the books before running setup.**
+
+| Source | Linux / macOS / Jetson | Windows PowerShell |
+|---|---|---|
+| A folder of official chapter PDFs, including a USB drive | `DATASET_DIR="/path/to/books" ./setup.sh school` | `$env:DATASET_DIR = 'D:\books'` |
+| A school-managed Hugging Face mirror | `DATASET_REPO=your-school/ncert-textbooks ./setup.sh school` | `$env:DATASET_REPO = 'your-school/ncert-textbooks'` |
+| Default | `./setup.sh school` | Use the Windows setup command above |
+
+On Windows, set the environment variable first and then run the setup command above. For
+a private mirror, set `HF_TOKEN` in the setup environment or run `hf auth login` from
+the project's virtual environment once it exists. Treat a school-managed mirror as the set
+of books you want indexed. If no local folder is selected and the mirror cannot be
+downloaded, setup tries NCERT's site.
+
+The maintainer's default private mirror currently contains a subset of Classes 9–11. Setup
+uses NCERT's site to fill in the remaining books, including Class 12. If the site is down,
+use `DATASET_DIR` with the chapters you need or select a school-managed mirror that contains them.
+The local-folder route skips both textbook download services. The first setup still needs
+network access for dependencies and model downloads.
+
+If your school has permission to keep a private mirror, you can create one from its
+textbook folder with `hf upload your-school/ncert-textbooks /path/to/books --repo-type dataset --private`.
+This route builds the index from those source PDFs on the school server.
 
 <details>
 <summary>The same steps by hand</summary>
@@ -108,7 +141,8 @@ python scripts/fetch_ncert.py Dataset               # missing books; or: Dataset
 `import-ncert` takes the files named as ncert.nic.in names them (`kech201.pdf`, any folder
 layout) and puts them where the tenant expects; part-2 books carry on the chapter numbering
 (`kech201` → chapter 7). Use the official per-chapter PDFs — whole-book PDFs from other
-sites are skipped, with a warning. `MODEL=...` and `DATASET_REPO=...` override the defaults.
+sites are skipped, with a warning. If you set `MODEL` to choose a different Ollama model,
+set it in the runtime environment too, or set `llm.ollama_model` in `config/settings.yaml`.
 </details>
 
 ## Use it
@@ -151,6 +185,13 @@ figure, even when nothing is cited — there, the figure *is* the answer.
 ./rag serve --tenant school                  # http://127.0.0.1:8000
 ./rag serve --tenant school --host 0.0.0.0   # the staffroom LAN; teachers do not sign in
 ```
+
+On Windows, run
+`powershell -ExecutionPolicy Bypass -File rag.ps1 serve --tenant school --host 0.0.0.0`.
+Find the server's LAN address with `hostname -I` on Linux or `ipconfig` on Windows.
+From a teacher device on the same network, open `http://<server-LAN-address>:8000`.
+Allow inbound TCP port 8000 on the school network if the server firewall blocks it.
+Check `/health`, ask a known question, and print a sample worksheet before exam day.
 
 One resident process: it loads the index and the models once, then answers in 5–25 s. It
 gives teachers a plain web page, and a small API — `GET /health`, `POST /ask`,

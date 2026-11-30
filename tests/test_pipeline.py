@@ -82,6 +82,89 @@ def test_ingest_that_indexes_nothing_exits_nonzero(tenant, capsys, monkeypatch):
     assert "Nothing was indexed" in out and "LICENCE_BASIS" in out
 
 
+def test_setup_from_local_books_requires_declaration(tmp_path, monkeypatch):
+    from ncert_rag import cli
+
+    dataset = tmp_path / "USB books"
+    make_pdf(dataset / "jesc105.pdf")
+    monkeypatch.setenv("DATASET_DIR", str(dataset))
+    settings = {**SETTINGS, "data_root": str(tmp_path / "tenants")}
+    monkeypatch.setattr(cli, "load_settings", lambda path: settings)
+    args = ["setup-books", "--tenant", "school"]
+
+    assert cli.main(args) == 1
+    sources = tmp_path / "tenants" / "school" / "sources"
+    basis = sources / "ncert" / "LICENCE_BASIS.yaml"
+    assert basis.is_file()
+    assert list(sources.rglob("*.pdf")) == []
+    assert cli.main(args) == 1  # rerunning with the untouched template still stops
+
+    basis.write_text(BASIS_OWN, encoding="utf-8")
+    assert cli.main(args) == 0
+    assert len(list(sources.rglob("*.pdf"))) == 1
+
+
+def test_prepared_setup_restores_the_pinned_release(tmp_path, monkeypatch):
+    from zipfile import ZipFile
+
+    import huggingface_hub
+
+    from ncert_rag import cli, prepared
+
+    settings = {**SETTINGS, "data_root": str(tmp_path / "data" / "tenants")}
+    docs = tmp_path / "release"
+    name = "ncert/class10/english/science/jesc1_2026-27/ch05.pdf"
+    source = docs / "sources" / name
+    make_pdf(source)
+    sources = {name: prepared._sha256(source)}
+    index = {"chunks": 1, "docs": [name[:-4]]}
+
+    archive = docs / "prepared.zip"
+    with ZipFile(archive, "w") as bundle:
+        for member in sorted(prepared.prepared_files(sources)):
+            body = json.dumps(index) if member == "index/manifest.json" else ""
+            bundle.writestr(member, body)
+    manifest = {"schema": 1, "embedding": prepared.embedding_id(settings),
+                "chunks": 1, "sources": sources, "archive_sha256": prepared._sha256(archive)}
+    (docs / "release.json").write_text(json.dumps(manifest), encoding="utf-8")
+    release = {"repo": "test/ready", "revision": "test-commit"}
+
+    def download(filename, **kwargs):
+        assert kwargs["repo_id"] == release["repo"] and kwargs["revision"] == release["revision"]
+        return docs / filename
+
+    def download_pdfs(local_dir, **kwargs):
+        assert kwargs["allow_patterns"] == "sources/**/*.pdf"
+        destination = Path(local_dir) / "sources" / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source.read_bytes())
+
+    monkeypatch.delenv("DATASET_DIR", raising=False)
+    monkeypatch.setattr(cli, "load_settings", lambda path: settings)
+    monkeypatch.setattr(prepared, "load_yaml", lambda path: release)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", download_pdfs)
+    args = ["setup-ready", "--tenant", "school"]
+
+    assert cli.main(args) == 1
+    root = Path(settings["data_root"]) / "school"
+    assert not (root / "index" / "manifest.json").exists()
+    basis = root / "sources" / "ncert" / "LICENCE_BASIS.yaml"
+    basis.write_text(BASIS_OWN, encoding="utf-8")
+
+    assert cli.main(args) == 0
+    assert (root / "sources" / name).read_bytes() == source.read_bytes()
+    assert basis.read_text(encoding="utf-8") == BASIS_OWN
+    assert json.loads((root / "index" / "manifest.json").read_text()) == index
+    assert json.loads((root / "prepared.json").read_text()) == release
+
+    def unexpected_download(*args, **kwargs):
+        pytest.fail("A second setup should reuse the installed release")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", unexpected_download)
+    assert cli.main(args) == 0
+
+
 def test_path_parsing_and_allowlist():
     d = parse_source_path("ncert/class10/hindi/science/jhsc1_2026-27/ch06.pdf")
     assert (d.cls, d.medium, d.chapter, d.edition) == (10, "hindi", 6, "2026-27")

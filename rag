@@ -1,7 +1,20 @@
 #!/usr/bin/env bash
 # ./rag <command> ...  — runs the CLI from any terminal, no venv activation needed.
 #   ./rag ask --tenant dev --class 11 --subject physics "What is Young's modulus?"
-here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+launcher=$0
+while [ -L "$launcher" ]; do
+  target=$(readlink "$launcher")
+  case "$target" in
+    /*) launcher=$target ;;
+    *) launcher="$(dirname "$launcher")/$target" ;;
+  esac
+done
+here="$(cd "$(dirname "$launcher")" && pwd)"
+case "${1:-}" in
+  setup-books|setup-ready)
+    PYTHONPATH="$here/src" exec "$here/.venv/bin/python" -m ncert_rag.cli "$@"
+    ;;
+esac
 if ! curl -s -m 2 localhost:11434/api/version >/dev/null; then
   ollama=$(command -v ollama || echo ~/.local/ollama/bin/ollama)
   systemctl --user start ollama 2>/dev/null || (nohup "$ollama" serve >/dev/null 2>&1 &)

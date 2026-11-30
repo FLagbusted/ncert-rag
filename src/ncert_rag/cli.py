@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from zipfile import BadZipFile
 
 from . import coverage
 from .admin import Admin
@@ -18,10 +21,11 @@ from .generate import citation_label, generate_section, render_paper
 from .index import Index
 from .llm import get_llm
 from .ncert_import import apply_import, plan_import
-from .paths import BASIS_FILE, scan_sources
+from .paths import BASIS_FILE, check_basis, load_basis, scan_sources
 from .figures import figures_for_hits, render_figure
 from .gold import contains_anchors
 from .pipeline import build_figures, ingest, reindex
+from .prepared import restore
 from .serve import FLAGS_MAX_BYTES
 from .query import answer_with_figures, ask as ask_question, retrieve
 from .serve import serve
@@ -60,6 +64,76 @@ def cmd_import_ncert(args):
               "before running ingest")
 
 
+def _school_basis(tenant, allowlist):
+    tenant.init()
+    basis = tenant.dir("sources") / "ncert" / BASIS_FILE
+    if not basis.exists():
+        basis.parent.mkdir(parents=True, exist_ok=True)
+        template = REPO_ROOT / "config" / "LICENCE_BASIS.example.yaml"
+        basis.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+
+    issue = check_basis("ncert", load_basis(basis.parent), allowlist)
+    if issue:
+        print(f"{issue}\nFill in {basis} and rerun the same setup command.")
+        return None
+
+    return basis
+
+
+def cmd_setup_ready(args):
+    settings, tenant, allowlist = _ctx(args)
+    basis = _school_basis(tenant, allowlist)
+    if basis is None:
+        return 1
+    try:
+        restore(tenant, basis, settings, allowlist, os.environ.get("DATASET_DIR"))
+    except (BadZipFile, OSError, ValueError) as exc:
+        print(f"Prepared setup failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_setup_books(args):
+    _, tenant, allowlist = _ctx(args)
+    local_dir = os.environ.get("DATASET_DIR")
+    dataset = Path(local_dir).expanduser() if local_dir else REPO_ROOT / "Dataset"
+    if not local_dir:
+        default_repo = "IWontHug/ncert-textbooks"
+        repo = os.environ.get("DATASET_REPO") or default_repo
+        hf = Path(sys.executable).with_name("hf.exe" if os.name == "nt" else "hf")
+        print(f"Downloading textbook mirror {repo}", flush=True)
+        mirror_ok = hf.is_file() and subprocess.run([
+            str(hf), "download", repo, "--repo-type", "dataset",
+            "--local-dir", str(dataset), "--include", "*.pdf",
+        ]).returncode == 0
+        if not mirror_ok:
+            print("Mirror unavailable. For a private mirror, authenticate with "
+                  "hf auth login or set HF_TOKEN. Trying ncert.nic.in.", flush=True)
+        if not mirror_ok or repo == default_repo:
+            download = subprocess.run(
+                [sys.executable, str(REPO_ROOT / "scripts" / "fetch_ncert.py"), str(dataset)]
+            )
+            if download.returncode:
+                print("Textbook download incomplete. Retry setup, or set DATASET_DIR "
+                      "to a local folder of official chapter PDFs.")
+                return 1
+
+    plan, notes = plan_import(dataset, args.edition)
+    for note in notes:
+        print(f"  {note}")
+    if not plan:
+        print(f"No importable chapter PDFs in {dataset}. Set DATASET_DIR to a folder "
+              "containing official per-chapter NCERT PDFs.")
+        return 1
+
+    if _school_basis(tenant, allowlist) is None:
+        return 1
+
+    imported = apply_import(plan, tenant.dir("sources"), copy=os.name == "nt")
+    print(f"Imported {imported} chapter file(s) from {dataset}")
+    return 0
+
+
 def cmd_check(args):
     _, tenant, allowlist = _ctx(args)
     docs, problems = scan_sources(tenant.dir("sources"), allowlist)
@@ -68,18 +142,15 @@ def cmd_check(args):
     for p in problems:
         print(f"  !!  {p}")
     print(f"{len(docs)} file(s) ready, {len(problems)} problem(s)")
-    return 1 if problems and not docs else 0
+    return 0 if docs else 1
 
 
 def cmd_ingest(args):
     settings, tenant, allowlist = _ctx(args)
     stats = ingest(tenant, settings, allowlist, jobs=args.jobs, redo=args.redo)
     print(json.dumps({k: v for k, v in stats.items() if k != "problems"}))
-    if not stats["docs"] and stats.get("problems"):
-        # Books on disk and nothing indexed is a failure, and this used to exit 0 — so
-        # `setup.sh` printed "Done. Try: ./rag ask ..." over a box that knows nothing.
-        # The commonest cause by far is the licence declaration the school has to sign.
-        print("\nNothing was indexed. Why:")
+    if not stats["chunks"]:
+        print("\nNothing was indexed. Check that the tenant has eligible PDFs with extractable text.")
         for problem in stats["problems"][:10]:
             print(f"  - {problem}")
         return 1
@@ -441,6 +512,9 @@ def main(argv=None):
     sp.add_argument("--edition", default="2026-27", help="used when the PDF shows no reprint year")
     sp.add_argument("--copy", action="store_true", help="copy files instead of symlinking")
     sp.add_argument("--dry-run", action="store_true")
+    add("setup-ready", cmd_setup_ready, help="install the prepared private index and sources")
+    sp = add("setup-books", cmd_setup_books, help="obtain and import textbooks for setup")
+    sp.add_argument("--edition", default="2026-27")
     add("check", cmd_check)
     sp = add("ingest", cmd_ingest)
     sp.add_argument("-j", "--jobs", type=int, default=0, metavar="N",
