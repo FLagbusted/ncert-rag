@@ -1,4 +1,4 @@
-# Textbook files and derived data never leave the school's machine
+# Keep textbooks, indexes and local tenant data out of the code repositories
 data/
 *.pdf
 __pycache__/

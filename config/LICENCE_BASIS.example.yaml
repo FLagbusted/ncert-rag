@@ -3,7 +3,7 @@
 
 # One of: school_own_copy | written_permission | open_licence
 # (see config/allowlist.yaml for which bases each publisher accepts)
-basis: school_own_copy
+basis: ""
 
 # Required for written_permission (letter number/date) and open_licence (licence URL)
 reference: ""
@@ -11,8 +11,8 @@ reference: ""
 # Where the school obtained the files (e.g. the official download page or purchase invoice)
 source_url: "https://ncert.nic.in/textbook.php"
 
-declared_by: "Name, designation (e.g. Principal, ABC Public School)"
-date: 2026-10-24
+declared_by: "" # Name and designation
+date: "" # YYYY-MM-DD
 
 # The school confirms these books are prescribed for its own enrolled students and that
 # the index stays on the school's own machine or its dedicated tenant.

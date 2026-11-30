@@ -31,7 +31,14 @@ _MAP = {
     ";": "य", "j": "र", "y": "ल", "o": "व", "l": "स", "g": "ह", "K": "ज्ञ", "J": "श्र",
     "Ø": "क्र", "Ñ": "कृ", "ç": "प्र", "æ": "द्र", "#": "रु", ":": "रू",
     "|": "द्य", "}": "द्व", "í": "द्द", "¼": "द्ध", "Á": "द्म", "â": "हृ", "ã": "ह्म",
-    "É": "ह्न", "à": "ह्व", "á": "ह्य",
+    "É": "ह्न", "à": "ह्व", "á": "ह्य", "ß": "ह्र",
+    # ङ and the two ligatures that follow it. Ä is the letter itself — "(Ä)" is the
+    # fifth label of an exercise list, (ङ), and "vÕ;Ä~xkj" is अय्यङ्गार, so the virama
+    # belongs to the glyph after it: "vÄï" = अङ्क, "lÄõhra" = सङ्गीतं.
+    "Ä": "ङ", "ï": "्क", "õ": "्ग", "Õ": "य्",
+    # Abbreviation sign, two codes for one glyph: "izú iqú ,ú oú" = प्र॰ पु॰ ए॰ व॰
+    # (प्रथम पुरुष एकवचन), "bZñiwñ" = ई॰पू॰, "#ñ" = रु॰.
+    "ú": "॰", "ñ": "॰",
     # vowel signs and modifiers
     "k": "ा", "f": _F, "h": "ी", "q": "ु", "w": "ू", "å": "ू", "`": "ृ", "s": "े", "S": "ै",
     "ks": "ो", "kS": "ौ", "kas": "ों", "kaS": "ौं", "kW": "ॉ", "W": "ॅ", "a": "ं", "¡": "ँ", "%": "ः", "~": "्", "+": "़",
@@ -42,7 +49,7 @@ _MAP = {
 }
 _MAP.update(_HALF)
 _MAP.update({h + "k": full[:-1] for h, full in _HALF.items()})  # "Fk" = थ, "'k" = श
-_DROP = set("$\x9fÄüÔ")
+_DROP = set("$\x9füÔ")
 _KEYS = sorted(_MAP, key=len, reverse=True)
 _MAXLEN = len(_KEYS[0])
 
@@ -65,10 +72,15 @@ def looks_like_krutidev(text: str) -> bool:
 
 
 def _pre(s: str) -> str:
+    s = s.replace("jQ", "#")                           # रु in Walkman-Chanakya: fujQDra = निरुक्तं
+    s = s.replace("^^", "‘‘")                          # opening double quote, not ट्ट
     s = re.sub(r"I\+kQ", _PHA + "+", s)               # फ़
     s = re.sub(r"IkQ", _PHA, s)                        # फ
     s = re.sub(rf"o({_MODS})Q", r"d\1", s)             # osQ = के, oqQN = कुछ
     s = re.sub(rf"i({_MODS})Q", _PHA + r"\1", s)       # fiQj = फिर
+    # × between letters is ञ् ("i×pe" = पञ्चम); standing alone it is the
+    # multiplication sign the physics and maths books print, and must stay one.
+    s = re.sub(r"(?<=[A-Za-z])×(?=[A-Za-z])", "¥", s)
     s = s.replace("mQ", "Å")                           # ऊ
     s = re.sub(r"(?<=\S)\^(?=\S)", "", s)        # inside a word ^ = ट्ट, else ‘
     s = re.sub(r"(?<=\S)_(?=[^\s\])])", "", s)   # inside a word _ = ट्ठ, else ;

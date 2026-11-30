@@ -1,0 +1,9 @@
+{"question": "What is the derivative of sin inverse x?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["sin–1 x", "derivative"], "chapter": 5, "book_code": "lemh1", "expected_pages": [21, 22]}
+{"question": "What is an integrating factor of a linear differential equation?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["integrating factor"], "book_code": "lemh2", "chapter": 9, "expected_pages": [23, 24, 25, 30]}
+{"question": "When is a matrix skew symmetric?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["skew symmetric matrix"], "book_code": "lemh1", "chapter": 3, "expected_pages": [30, 31, 32]}
+{"question": "What does Bayes' theorem state?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["Bayes"], "book_code": "lemh2", "chapter": 13, "expected_pages": [18, 20, 21]}
+{"question": "What is an equivalence relation?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["equivalence relation"], "book_code": "lemh1", "chapter": 1, "expected_pages": [2, 3, 13, 14]}
+{"question": "When is a function continuous at a point?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["continuous at"], "book_code": "lemh1", "chapter": 5, "expected_pages": [2, 4, 10]}
+{"question": "What is the scalar product of two vectors?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["scalar product"], "book_code": "lemh2", "chapter": 10, "expected_pages": [18, 19, 20]}
+{"question": "What is a linear programming problem?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["linear programming"], "book_code": "lemh2", "chapter": 12, "expected_pages": [1, 2, 3, 4, 11, 12]}
+{"question": "What is the inverse of a matrix?", "class": 12, "subject": "maths", "medium": "english", "anchors": ["inverse of a"], "book_code": "lemh1", "chapter": 4, "expected_pages": [12]}

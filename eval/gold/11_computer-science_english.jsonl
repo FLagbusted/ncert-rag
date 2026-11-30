@@ -1,0 +1,2 @@
+{"question": "What is an algorithm?", "class": 11, "subject": "computer-science", "medium": "english", "anchors": ["algorithm"], "book_code": "kecs1", "chapter": 4, "expected_pages": [4, 5]}
+{"question": "What is a list in Python?", "class": 11, "subject": "computer-science", "medium": "english", "anchors": ["list"], "book_code": "kecs1", "chapter": 9, "expected_pages": [1]}

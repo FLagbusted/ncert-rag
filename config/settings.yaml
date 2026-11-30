@@ -27,7 +27,25 @@ llm:
   num_ctx: 16384      # must fit all retrieved chunks; Ollama's default truncates silently
   temperature: 0.3
   think: false        # true = model reasons first: maybe better papers, ~10x slower
+  # Ollama options for the figure-reading call only (a question whose answer is printed
+  # inside the diagram). num_gpu: 0 reads it on the CPU because the Jetson CUDA build
+  # cannot encode an image on the GPU at all; drop this line on a desktop GPU box.
+  vision_options: {num_gpu: 0}
+  # A text answer takes ~12 s; reading a figure on the CPU takes 233-294 s measured, so
+  # the two calls get separate budgets. A 218-question eval once died on question 217
+  # because one figure read exceeded a flat 300 s on a loaded box.
+  timeout_seconds: 300
+  vision_timeout_seconds: 1200
 
 copy_guard:
   # reject generated text that shares this many consecutive words with the source
   max_shared_words: 12
+  # answers may quote one definition/law/theorem statement up to this many words, in
+  # quotes and cited (fair dealing for study and instruction); 0 = never quote
+  max_quote_words: 40
+
+worksheet:
+  # Devanagari-capable TTF embedded in the printable worksheet. Left empty, the usual
+  # packages are looked for in turn (Noto, Lohit, Sahadeva, Kalimati, Gargi, Nirmala);
+  # set a path if the school box carries its own font.
+  font:

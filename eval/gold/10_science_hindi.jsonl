@@ -1,0 +1,6 @@
+{"question": "रंध्र क्या हैं और इनका क्या काम है?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["रंध्र"], "book_code": "jhsc1", "chapter": 5, "expected_pages": [5, 6]}
+{"question": "प्रकाश संश्लेषण में क्या होता है?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["प्रकाश संश्लेषण"], "book_code": "jhsc1", "chapter": 5, "expected_pages": [4, 5, 6]}
+{"question": "अम्ल और क्षारक में क्या अंतर है?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["क्षारक"], "book_code": "jhsc1", "chapter": 2, "expected_pages": [1, 7, 8, 14]}
+{"question": "विद्युत धारा क्या है?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["विद्युत धारा"], "book_code": "jhsc1", "chapter": 11, "expected_pages": [1, 2]}
+{"question": "ओम का नियम क्या है?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["ओम"], "book_code": "jhsc1", "chapter": 11, "expected_pages": [6, 7, 14, 15]}
+{"question": "थर्मिट प्रक्रम से रेल पटरियाँ कैसे जोड़ी जाती हैं?", "class": 10, "subject": "science", "medium": "hindi", "anchors": ["थर्मिट"], "book_code": "jhsc1", "chapter": 3, "expected_pages": [17], "expected_figure": "3.11"}

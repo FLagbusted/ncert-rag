@@ -3,6 +3,7 @@ dependency-free fallback for tests and very low-end machines."""
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 
 import numpy as np
@@ -11,7 +12,8 @@ _TOKEN = re.compile(r"[\wऀ-ॿ]+", re.UNICODE)
 
 
 def tokenize(text: str) -> list[str]:
-    return [t.lower() for t in _TOKEN.findall(text)]
+    # zero-width (non-)joiners inside Devanagari words (संश्‍लेषण) would split them in two
+    return [t.lower() for t in _TOKEN.findall(text.replace("\u200d", "").replace("\u200c", ""))]
 
 
 class HashingEmbedder:
@@ -32,9 +34,25 @@ class HashingEmbedder:
 
 class SentenceTransformerEmbedder:
     def __init__(self, model: str = "BAAI/bge-m3", fp16: bool = True):
+        # bge-m3's main revision ships pytorch_model.bin and no safetensors. On seeing
+        # that, transformers starts a background "Thread-auto_conversion" that asks the
+        # hub's converter bot for a safetensors build and downloads it from the pull
+        # request it opens -- 2.27 GB of a second copy of weights already on disk, for a
+        # file this code never reads.
+        #
+        # use_safetensors=False does not stop it: that only picks which file to LOAD, and
+        # the conversion thread runs on the .bin branch. Nor does deleting the cached
+        # `refs/refs/pr/130`, which is what the previous attempt at this got wrong --
+        # resolving the PR is what writes the ref back. The thread's own off switch is the
+        # only thing that works, and it is read from the environment at load time.
+        #
+        # Traced to transformers/modeling_utils.py, where `can_auto_convert` gates it. On
+        # a box whose disk cannot be expanded and runs at 90% full, this matters.
+        os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "1")
+
         from sentence_transformers import SentenceTransformer
 
-        self.model = SentenceTransformer(model)
+        self.model = SentenceTransformer(model, model_kwargs={"use_safetensors": False})
         if fp16 and self.model.device.type == "cuda":
             self.model.half()  # ~2x faster on Jetson, same retrieval quality
 

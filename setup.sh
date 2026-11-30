@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# One-time setup on Linux, macOS or a Jetson:  ./setup.sh [tenant]
+# One-time setup on Linux, macOS or a Jetson:  ./setup.sh [tenant] [--prepared]
 # Installs the Python env, Ollama and the models, downloads the books and builds the index.
 # Re-running is safe; finished steps are skipped.
 set -euo pipefail
 cd "$(dirname "$0")"
 TENANT=${1:-school}
-DATASET_REPO=${DATASET_REPO:-IWontHug/ncert-textbooks}
+SETUP_MODE=${2:-}
+if [ -n "$SETUP_MODE" ] && [ "$SETUP_MODE" != --prepared ]; then
+  echo "Usage: ./setup.sh [tenant] [--prepared]" >&2
+  exit 2
+fi
 MODEL=${MODEL:-gemma4:12b}
 
 if [ -f /etc/nv_tegra_release ]; then
@@ -25,22 +29,22 @@ else
     curl -fsSL https://ollama.com/install.sh | sh
   fi
   curl -s -m 2 localhost:11434/api/version >/dev/null || { (nohup ollama serve >/dev/null 2>&1 &); sleep 3; }
-  ollama pull "$MODEL"
+  ollama show "$MODEL" >/dev/null 2>&1 || ollama pull "$MODEL"
 
   echo "== Embedding model"
-  .venv/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3')"
+  .venv/bin/python -c "import os; os.environ['DISABLE_SAFETENSORS_CONVERSION'] = '1'; from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3', model_kwargs={'use_safetensors': False})"
 fi
 
-echo "== Books"
-if ! find Dataset -name '*.pdf' -print -quit 2>/dev/null | grep -q .; then
-  .venv/bin/hf download "$DATASET_REPO" --repo-type dataset --local-dir Dataset \
-    || echo "HF download failed (private repo? run: .venv/bin/hf auth login). Using ncert.nic.in"
-fi
-# fills in every book the HF copy lacks; skips books already present
-.venv/bin/python scripts/fetch_ncert.py Dataset || echo "Some books failed to download; re-run setup later"
+if [ "$SETUP_MODE" = --prepared ]; then
+  echo "== Prepared textbooks and index"
+  ./rag setup-ready --tenant "$TENANT"
+else
+  echo "== Books"
+  ./rag setup-books --tenant "$TENANT"
 
-echo "== Index (slow on CPU: allow an hour or more)"
-./rag init --tenant "$TENANT"
-./rag import-ncert --tenant "$TENANT" Dataset
-./rag ingest --tenant "$TENANT"
-echo "Done. Try: ./rag ask --tenant $TENANT --class 10 --subject science \"What is the function of the stomata?\""
+  echo "== Index (slow on CPU: allow an hour or more)"
+  ./rag check --tenant "$TENANT"
+  ./rag ingest --tenant "$TENANT"
+fi
+
+echo "Done. Start the teacher page: ./rag serve --tenant $TENANT"

@@ -1,0 +1,29 @@
+# Keep the box answering across reboots and power cuts.
+#
+#   mkdir -p ~/.config/systemd/user && cp deploy/ncert-rag.service ~/.config/systemd/user/
+#   # edit the two paths below if the repo is not in ~/rag/ncert-rag
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now ncert-rag
+#   sudo loginctl enable-linger $USER     # <- without this it only starts once you log in
+#
+# A user service, to match Ollama, which setup.sh also installs in user space. The `rag`
+# launcher starts Ollama itself if it is not already up, so there is no ordering to get
+# right here.
+
+[Unit]
+Description=NCERT answers - offline textbook Q&A for one school
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/rag/ncert-rag
+ExecStart=%h/rag/ncert-rag/rag serve --tenant school --host 0.0.0.0
+# add --admin --origin http://<the address teachers type> to mount /admin, and read
+# reports/data-protection-record.md first: plain HTTP on a LAN shows the secret to it
+Restart=on-failure
+RestartSec=10
+# loading the index and the embedder takes ~25 s; that is not a hang
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

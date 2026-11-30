@@ -1,9 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>Building the index: books, import, extract, chunk, index</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" width="880" height="420" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Building the index: books, import, extract, chunk, index — plus the figure index and the corpus-wide Indic repair</title>
   <style>
     .box   { fill: #f6f8fa; stroke: #d0d7de; }
     .in    { fill: #fff8c5; stroke: #d4a72c; }
     .build { fill: #ddf4ff; stroke: #54aeff; }
+    .fig   { fill: #fbefff; stroke: #c297ff; }
     .t     { fill: #1f2328; }
     .m     { fill: #59636e; }
     .line  { stroke: #8c959f; fill: none; }
@@ -13,6 +14,7 @@
       .box   { fill: #161b22; stroke: #3d444d; }
       .in    { fill: #272115; stroke: #9e6a03; }
       .build { fill: #121d2f; stroke: #1f6feb; }
+      .fig   { fill: #1d1427; stroke: #8957e5; }
       .t     { fill: #e6edf3; }
       .m     { fill: #9198a1; }
       .line  { stroke: #656c76; }
@@ -54,8 +56,8 @@
     <rect x="362" y="70" width="156" height="112" rx="8" class="build"/>
     <text x="440" y="96" text-anchor="middle" font-size="14" font-weight="600" class="t">Extract</text>
     <text x="440" y="120" text-anchor="middle" class="m">PyMuPDF, page by page</text>
-    <text x="440" y="138" text-anchor="middle" class="m">Kruti Dev → Unicode</text>
-    <text x="440" y="156" text-anchor="middle" class="m">flags pages for OCR</text>
+    <text x="440" y="138" text-anchor="middle" class="m">legacy fonts → Unicode</text>
+    <text x="440" y="156" text-anchor="middle" class="m">printed page numbers</text>
 
     <rect x="536" y="70" width="156" height="112" rx="8" class="build"/>
     <text x="614" y="96" text-anchor="middle" font-size="14" font-weight="600" class="t">Chunk</text>
@@ -96,5 +98,24 @@
     <text x="788" y="227" text-anchor="middle" class="t">index/ vectors+bm25</text>
   </g>
 
-  <text x="14" y="276" font-size="11.5" class="m">Left out on purpose: end-of-chapter exercises, figure captions, and whole-book PDFs from other sites.</text>
+  <!-- two things the same pass does -->
+  <g class="line" stroke-dasharray="3 3">
+    <path d="M440,238 v22"/><path d="M614,238 v22"/>
+  </g>
+  <g font-size="11">
+    <rect x="300" y="260" width="250" height="96" rx="8" class="fig"/>
+    <text x="425" y="284" text-anchor="middle" font-size="13.5" font-weight="600" class="t">Figure index</text>
+    <text x="425" y="306" text-anchor="middle" class="m">finds each captioned figure and</text>
+    <text x="425" y="322" text-anchor="middle" class="m">stores page + box + caption only</text>
+    <text x="425" y="344" text-anchor="middle" class="m">~200 bytes a figure, no images</text>
+
+    <rect x="570" y="260" width="296" height="96" rx="8" class="box"/>
+    <text x="718" y="284" text-anchor="middle" font-size="13.5" font-weight="600" class="t">Corpus-wide Indic repair</text>
+    <text x="718" y="306" text-anchor="middle" class="m">one book’s font breaks a word another book</text>
+    <text x="718" y="322" text-anchor="middle" class="m">prints whole, so the spelling is voted across</text>
+    <text x="718" y="344" text-anchor="middle" class="m">all 154 books — which is why it runs at index time</text>
+  </g>
+
+  <text x="14" y="388" font-size="11.5" class="m">Left out on purpose: end-of-chapter exercises, figure captions, and whole-book PDFs from other sites.</text>
+  <text x="14" y="406" font-size="11.5" class="m">Resumable and parallel: <tspan class="mono">./rag ingest -j 3</tspan> skips any chapter whose output is newer than its PDF and the code that made it.</text>
 </svg>

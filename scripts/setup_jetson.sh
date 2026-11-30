@@ -40,9 +40,11 @@ systemctl --user enable --now ollama
 sleep 3
 
 echo "== Models"
-~/.local/ollama/bin/ollama pull "$MODEL"
-.venv/bin/python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3')"
+if ! ~/.local/ollama/bin/ollama show "$MODEL" >/dev/null 2>&1; then
+  ~/.local/ollama/bin/ollama pull "$MODEL"
+fi
+.venv/bin/python -c "import os; os.environ['DISABLE_SAFETENSORS_CONVERSION'] = '1'; from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-m3', model_kwargs={'use_safetensors': False})"
 
 echo "== Tests"
-PYTHONPATH=src .venv/bin/pytest -q
+PYTHONPATH=src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/pytest -q
 echo "Done. Start Ollama at boot (needs admin once): sudo loginctl enable-linger $USER"

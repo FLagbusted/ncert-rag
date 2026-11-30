@@ -3,6 +3,7 @@ numpy>=1.26
 pyyaml>=6.0
 # Real embeddings (multilingual, handles Hindi). Optional for tests.
 sentence-transformers>=3.0
+huggingface-hub>=1.0
 # LLM provider (optional; or use a local Ollama server)
 anthropic>=0.40
 pytest>=8.0

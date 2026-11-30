@@ -1,0 +1,17 @@
+{"question": "What does Coulomb's law state?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Coulomb's law"], "book_code": "leph1", "chapter": 1, "expected_pages": [6, 7, 8]}
+{"question": "State Snell's law of refraction.", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Snell"], "book_code": "leph2", "chapter": 9, "expected_pages": [8, 9, 10]}
+{"question": "What is the photoelectric effect?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["photoelectric effect"], "book_code": "leph2", "chapter": 11, "expected_pages": [8, 9, 10]}
+{"question": "What is Lenz's law?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Lenz"], "book_code": "leph1", "chapter": 6, "expected_pages": [7]}
+{"question": "How does a depletion region form in a p-n junction?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["depletion region"], "book_code": "leph2", "chapter": 14, "expected_pages": [11, 12, 13]}
+{"question": "What is an electric dipole?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["electric dipole"], "book_code": "leph1", "chapter": 1, "expected_pages": [23, 38, 39]}
+{"question": "What is Kirchhoff's junction rule?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["junction rule"], "book_code": "leph1", "chapter": 3, "expected_pages": [17, 18, 25]}
+{"question": "What is the Biot-Savart law?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Biot-Savart"], "book_code": "leph1", "chapter": 4, "expected_pages": [7, 13, 28]}
+{"question": "How does an AC generator work?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["AC generator"], "book_code": "leph1", "chapter": 6, "expected_pages": [17, 18]}
+{"question": "What are electromagnetic waves?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["electromagnetic waves"], "book_code": "leph1", "chapter": 8, "expected_pages": [1, 2, 5, 8, 9]}
+{"question": "What is total internal reflection?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["total internal reflection"], "book_code": "leph2", "chapter": 9, "expected_pages": [11, 12]}
+{"question": "What is Huygens principle?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Huygens"], "book_code": "leph2", "chapter": 10, "expected_pages": [3, 4]}
+{"question": "What is the de Broglie wavelength?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["de Broglie"], "book_code": "leph2", "chapter": 11, "expected_pages": [12, 13, 14]}
+{"question": "What is the Bohr model of the hydrogen atom?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["Bohr"], "book_code": "leph2", "chapter": 12, "expected_pages": [9, 13]}
+{"question": "What is nuclear binding energy?", "class": 12, "subject": "physics", "medium": "english", "anchors": ["binding energy"], "book_code": "leph2", "chapter": 13, "expected_pages": [7, 8]}
+{"question": "Draw the electric field lines of an electric dipole.", "class": 12, "subject": "physics", "medium": "english", "anchors": ["dipole", "field lines"], "book_code": "leph1", "chapter": 1, "expected_pages": [21, 38, 39], "expected_figure": "1.17"}
+{"question": "Explain the working of an AC generator with a diagram.", "class": 12, "subject": "physics", "medium": "english", "anchors": ["AC generator"], "book_code": "leph1", "chapter": 6, "expected_pages": [17, 18], "expected_figure": "6.13"}

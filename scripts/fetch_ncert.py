@@ -16,6 +16,9 @@ import io
 import re
 import sys
 import time
+import ssl
+import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -41,10 +44,95 @@ URL = "https://ncert.nic.in/textbook/pdf/{}dd.zip"
 TRIES = 4  # the server often drops large zips part-way
 
 
+def _aia_context():
+    """An SSL context that can verify ncert.nic.in, which sends only its own certificate.
+
+    The rest of the chain has to be fetched from the `CA Issuers` URL inside it, which
+    browsers do and Python does not: as of late 2026 the site is on a Let's Encrypt
+    chain whose root (`ISRG Root YE`) is newer than the CA bundles on a school's box —
+    it is not in Ubuntu's store and not in today's certifi either, and it reaches a
+    trusted root only through a cross-signature. Without this, every download dies with
+    CERTIFICATE_VERIFY_FAILED and the box gets no books at all.
+
+    **Fetching a certificate does not trust it.** The collected chain is handed to
+    `openssl verify -untrusted`, which anchors it in the system store and nowhere else,
+    and only a chain that passes is used. A certificate served by an attacker's AIA URL
+    fails that check, and this returns None rather than a context that would accept it.
+    """
+    import shutil
+    import socket
+    import subprocess
+    import tempfile
+
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives.serialization import Encoding
+    except ImportError:
+        return None
+    host = urllib.parse.urlparse(URL).hostname
+    relaxed = ssl.create_default_context()
+    relaxed.check_hostname = False
+    relaxed.verify_mode = ssl.CERT_NONE
+    chain, leaf_pem = [], None
+    try:
+        with socket.create_connection((host, 443), timeout=30) as raw:
+            with relaxed.wrap_socket(raw, server_hostname=host) as tls:
+                cert = x509.load_der_x509_certificate(tls.getpeercert(binary_form=True))
+        leaf_pem = cert.public_bytes(Encoding.PEM)
+        for _ in range(4):                      # leaf -> intermediate -> cross-signed root
+            aia = cert.extensions.get_extension_for_class(
+                x509.AuthorityInformationAccess).value
+            urls = [d.access_location.value for d in aia
+                    if d.access_method == x509.oid.AuthorityInformationAccessOID.CA_ISSUERS]
+            if not urls:
+                break
+            with urllib.request.urlopen(urls[0], timeout=60) as r:
+                cert = x509.load_der_x509_certificate(r.read())
+            chain.append(cert.public_bytes(Encoding.PEM))
+    except Exception:
+        return None
+    if not chain or not shutil.which("openssl"):
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        (tmp / "chain.pem").write_bytes(b"".join(chain))
+        (tmp / "leaf.pem").write_bytes(leaf_pem)
+        proved = subprocess.run(["openssl", "verify", "-untrusted", str(tmp / "chain.pem"),
+                                 str(tmp / "leaf.pem")],
+                                capture_output=True).returncode == 0
+    if not proved:
+        return None
+    ctx = ssl.create_default_context()
+    ctx.load_verify_locations(cadata=b"".join(chain).decode())
+    print("  completed the server's certificate chain from its AIA URL "
+          "(verified against the system roots)", flush=True)
+    return ctx
+
+
+_CTX = "unset"
+
+
 def fetch(code: str) -> bytes:
+    global _CTX
     for attempt in range(1, TRIES + 1):
         try:
-            with urllib.request.urlopen(URL.format(code), timeout=600) as r:
+            try:
+                with urllib.request.urlopen(URL.format(code), timeout=600) as r:
+                    return r.read()
+            except urllib.error.URLError as e:
+                if not isinstance(e.reason, ssl.SSLCertVerificationError):
+                    raise
+                if _CTX == "unset":
+                    _CTX = _aia_context()
+                if _CTX is None:
+                    raise RuntimeError(
+                        "ncert.nic.in's certificate cannot be verified on this machine, "
+                        "and the chain it points to could not be checked against your CA "
+                        "store. Update ca-certificates, or download the books with a "
+                        "browser and put them in Dataset/ — setup.sh skips the download "
+                        "when books are already there.") from e
+            with urllib.request.urlopen(URL.format(code), timeout=600,
+                                        context=_CTX) as r:
                 return r.read()
         except Exception as e:  # dropped connections, handshake timeouts
             if attempt == TRIES:

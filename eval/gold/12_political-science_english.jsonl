@@ -1,0 +1,4 @@
+{"question": "What was the Cuban missile crisis?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["Cuban Missile Crisis"], "book_code": "leps2", "chapter": 4, "expected_pages": [9]}
+{"question": "What was the Cold War?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["military confrontation at the global level"], "book_code": "leps2", "chapter": 4, "expected_pages": [3, 4]}
+{"question": "What is the European Union?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["European Union"], "book_code": "leps1", "chapter": 2, "expected_pages": [1, 2]}
+{"question": "What happened during the Emergency in 1975?", "class": 12, "subject": "political-science", "medium": "english", "anchors": ["Emergency"], "book_code": "leps2", "chapter": 6, "expected_pages": [1, 7, 8, 9, 10, 11]}

@@ -1,0 +1,11 @@
+{"question": "What is osmotic pressure?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["osmotic pressure"], "book_code": "lech1", "chapter": 1, "expected_pages": [21, 22]}
+{"question": "How are haloalkanes classified?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Haloalkanes and haloarenes may be classified"], "book_code": "lech2", "chapter": 6, "expected_pages": [2]}
+{"question": "What is an SN1 reaction?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["SN1"], "book_code": "lech2", "chapter": 6, "expected_pages": [14, 15, 16, 17]}
+{"question": "What is the lanthanoid contraction?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["lanthanoid contraction"], "book_code": "lech1", "chapter": 4, "expected_pages": [5, 6, 21, 27]}
+{"question": "What does Raoult's law state?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Raoult"], "book_code": "lech1", "chapter": 1, "expected_pages": [13, 14, 27]}
+{"question": "What is the Nernst equation?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Nernst"], "book_code": "lech1", "chapter": 2, "expected_pages": [6, 7, 8, 9]}
+{"question": "What is the order of a reaction?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["order of a reaction"], "book_code": "lech1", "chapter": 3, "expected_pages": [8, 24]}
+{"question": "What is a coordination compound?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["coordination compound"], "book_code": "lech1", "chapter": 5, "expected_pages": [1, 11, 19, 20]}
+{"question": "What is the Lucas test?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Lucas"], "book_code": "lech2", "chapter": 7, "expected_pages": [16, 17]}
+{"question": "What is the Cannizzaro reaction?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["Cannizzaro"], "book_code": "lech2", "chapter": 8, "expected_pages": [16, 17, 28, 29, 30]}
+{"question": "What is a peptide bond?", "class": 12, "subject": "chemistry", "medium": "english", "anchors": ["peptide bond"], "book_code": "lech2", "chapter": 10, "expected_pages": [12, 13, 14]}
