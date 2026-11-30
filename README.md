@@ -31,6 +31,12 @@ questions are kept, so a head teacher can see what the shelf is missing.
 | [![Answer about binomial nomenclature with a citation to Class 11 Biology, chapter 1, page 4](docs/demo/cited-answer.png)](docs/demo/cited-answer.png) | [![Labelled human heart diagram from Class 11 Biology with the worksheet addition confirmed](docs/demo/heart-diagram.png)](docs/demo/heart-diagram.png) |
 | [Watch a cited answer and a Navier–Stokes question being reported (MP4)](docs/demo/cited-answer-and-report.mp4) | [Watch the heart diagram being added to a worksheet (MP4)](docs/demo/heart-diagram-to-worksheet.mp4) |
 
+| Class 10 Science in English | कक्षा 10 विज्ञान · हिंदी |
+| --- | --- |
+| [![English answer on how guard cells open and close stomata, with the cited NCERT figure](docs/demo/stomata-english.png)](docs/demo/stomata-english.png) | [![Hindi answer about guard cells with citations to the English and Hindi editions of NCERT Class 10 Science](docs/demo/stomata-hindi.png)](docs/demo/stomata-hindi.png) |
+| [Watch the English stomata demo (MP4)](docs/demo/stomata-english.mp4) | [Watch the Hindi stomata demo (MP4)](docs/demo/stomata-hindi.mp4) |
+| [See the opened textbook page](docs/demo/stomata-textbook-page.png) | [See the Hindi-labelled stomata diagram](docs/demo/stomata-hindi-diagram.png) |
+
 ## How it works
 
 <p align="center"><img src="docs/img/ingest.svg" width="100%" alt="Build the index: books, import, extract, chunk, index"></p>
