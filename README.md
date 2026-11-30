@@ -18,11 +18,18 @@ check the page.
 books don't answer a question it says so instead of making something up — and those
 questions are kept, so a head teacher can see what the shelf is missing.
 
-**Contents** — [How it works](#how-it-works) · [Setup](#setup) · [Use it](#use-it) ·
+**Contents** — [Demo](#demo) · [How it works](#how-it-works) · [Setup](#setup) · [Use it](#use-it) ·
 [Serve it to a school](#serve-it) · [The admin page](#the-admin-page) ·
 [Settings](#settings) · [Data layout](#data-layout) ·
 [What the box stores](reports/data-protection-record.md) ·
 [Decisions and why](docs/DECISIONS.md)
+
+## Demo
+
+| Cited answer and missing-topic report | Textbook diagram added to a worksheet |
+| --- | --- |
+| [![Answer about binomial nomenclature with a citation to Class 11 Biology, chapter 1, page 4](docs/demo/cited-answer.png)](docs/demo/cited-answer.png) | [![Labelled human heart diagram from Class 11 Biology with the worksheet addition confirmed](docs/demo/heart-diagram.png)](docs/demo/heart-diagram.png) |
+| [Watch a cited answer and a Navier–Stokes question being reported (MP4)](docs/demo/cited-answer-and-report.mp4) | [Watch the heart diagram being added to a worksheet (MP4)](docs/demo/heart-diagram-to-worksheet.mp4) |
 
 ## How it works
 
