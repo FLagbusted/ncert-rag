@@ -7,8 +7,8 @@ and the printed page it came from. Runs offline, on one machine.
 154 NCERT textbooks for classes 9–12 and answers questions about them. Every answer says
 which book, chapter and *printed* page it came from, so you can check it against the book on
 the shelf. It shows the book's own diagrams next to the answer, and prints the lot as a
-worksheet with an answer key. During classroom use it needs no internet, no teacher accounts, and no
-pupil names, no cloud service.
+worksheet with an answer key. Teachers use it on the school network without accounts or
+an internet connection.
 
 **Who it is for.** Teachers making lessons, worksheets and unit tests, in English, Hindi or
 Sanskrit medium. There is no sign-in and nothing to learn: type a question, read the answer,
@@ -52,7 +52,9 @@ crafts books are left out. Neither the books nor `data/` are in this repo.
 
 Run setup on **one** computer that will serve the teacher page. Install Git and Python 3.10+
 first. On Windows, use PowerShell and make sure `winget` is available. The first setup needs
-internet for dependencies, models and any textbook downloads.
+internet for dependencies, models and any textbook downloads. The code repository is private.
+Use a GitHub account with access. On the repository page, you can also select **Code → Download ZIP**,
+extract the folder, and open a terminal in it.
 
 ```bash
 git clone https://github.com/FLagbusted/ncert-rag.git
@@ -91,7 +93,8 @@ and both models.
 
 If the matching NCERT chapter PDFs are already on the computer, set `DATASET_DIR` to
 their folder to avoid downloading the PDFs again. Setup checks that they match the prepared
-index. Use a new tenant name to install alongside a tenant with an existing index.
+index. Keep the downloaded `data/prepared/` folder on the server so citations can open the
+source PDFs. Use a new tenant name to install alongside a tenant with an existing index.
 
 ### Build the index from your own books
 
