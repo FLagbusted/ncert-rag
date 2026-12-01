@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="557" viewBox="0 0 1040 557"
+     role="img" aria-labelledby="figure-title figure-desc" xml:lang="en">
+  <title id="figure-title">NCERT RAG architecture for a school server</title>
+  <desc id="figure-desc">Panel A shows the two ways to prepare a tenant. The build path validates chapter PDFs, extracts pages and figure metadata, repairs Indic text, chunks it and creates a search index. Alternatively, a pinned Hugging Face release supplies the prepared index and citation files after checksum verification. Panel B shows how the school server combines BGE-M3 and BM25 rankings, sends the top six passages to Ollama and returns a checked, cited answer to the teacher. The browser can open a textbook page or figure from the stored PDFs, or export a worksheet with an answer key.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="9" markerHeight="8"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0L9 4L0 8Z" fill="#3e5768"/>
+    </marker>
+    <style>
+      text { font-family: 'DejaVu Sans', sans-serif; fill: #142734; }
+      .heading { font-size: 22px; font-weight: 700; }
+      .panel-letter { fill: white; font-size: 17px; font-weight: 700; }
+      .label { font-size: 18px; font-weight: 700; }
+      .detail { fill: #344955; font-size: 16.5px; }
+      .file-label { fill: #204a62; font-size: 17px; font-weight: 700; }
+      .box { fill: white; stroke: #77909e; stroke-width: 1.3; }
+      .output { fill: #eaf3f7; stroke: #537487; stroke-width: 1.3; }
+      .connector { fill: none; stroke: #3e5768; stroke-width: 1.6; stroke-linejoin: round; }
+      .flow { marker-end: url(#arrow); }
+      .prepared { stroke-dasharray: 6 4; }
+    </style>
+  </defs>
+
+  <rect width="1040" height="557" fill="white"/>
+  <g id="preparation">
+    <rect x="12" y="12" width="1016" height="237" rx="9" fill="#f3f7f9"/>
+    <rect x="28" y="24" width="27" height="27" rx="4" fill="#254e66"/>
+    <text class="panel-letter" x="41.5" y="44" text-anchor="middle">A</text>
+    <text class="heading" x="66" y="45">Build or restore the tenant index</text>
+
+    <g class="connector flow">
+      <path d="M196 109H214"/>
+      <path d="M398 109H416"/>
+      <path d="M600 109H618"/>
+      <path d="M784 109H807"/>
+      <path class="prepared" d="M249 201H272"/>
+      <path class="prepared" d="M510 201H807"/>
+    </g>
+
+    <g id="chapter-pdfs">
+      <rect class="box" x="28" y="65" width="168" height="88" rx="5"/>
+      <text class="label" x="41" y="93">Chapter PDFs</text>
+      <text class="detail" x="41" y="118">Allowlist and</text>
+      <text class="detail" x="41" y="139">declaration</text>
+    </g>
+    <g id="page-extraction">
+      <rect class="box" x="217" y="65" width="181" height="88" rx="5"/>
+      <text class="label" x="230" y="93">Page extraction</text>
+      <text class="detail" x="230" y="118">Text and page map</text>
+      <text class="detail" x="230" y="139">Figure records</text>
+    </g>
+    <g id="repair-and-chunk">
+      <rect class="box" x="419" y="65" width="181" height="88" rx="5"/>
+      <text class="label" x="432" y="88">Repair &amp; chunk</text>
+      <text class="detail" x="432" y="109">Indic text repair</text>
+      <text class="detail" x="432" y="128">220-word target</text>
+      <text class="detail" x="432" y="147">40-word overlap</text>
+    </g>
+    <g id="index-build">
+      <rect class="box" x="621" y="65" width="163" height="88" rx="5"/>
+      <text class="label" x="634" y="93">Index build</text>
+      <text class="detail" x="634" y="118">BGE-M3 vectors</text>
+      <text class="detail" x="634" y="139">and BM25 terms</text>
+    </g>
+
+    <g id="prepared-release">
+      <rect class="box prepared" x="28" y="169" width="221" height="64" rx="5"/>
+      <text class="label" x="41" y="195">Pinned HF release</text>
+      <text class="detail" x="41" y="218">Prepared files and PDFs</text>
+    </g>
+    <g id="restore-verification">
+      <rect class="box prepared" x="275" y="169" width="235" height="64" rx="5"/>
+      <text class="label" x="288" y="195">Verify and restore</text>
+      <text class="detail" x="288" y="218">Archive and PDF SHA-256</text>
+    </g>
+    <text class="detail" x="659" y="189" text-anchor="middle">Skips extraction and embedding</text>
+
+    <g id="tenant-files">
+      <rect class="output" x="810" y="65" width="202" height="168" rx="5"/>
+      <text class="label" x="823" y="93">Tenant files</text>
+      <path d="M823 105H999" stroke="#a6bac6"/>
+      <text class="file-label" x="823" y="126">Search index</text>
+      <text class="detail" x="823" y="146">Vectors and BM25</text>
+      <text class="detail" x="823" y="165">Passage metadata</text>
+      <text class="file-label" x="823" y="186">Citation files</text>
+      <text class="detail" x="823" y="205">PDFs and page maps</text>
+      <text class="detail" x="823" y="224">Figure metadata</text>
+    </g>
+  </g>
+
+  <g id="question-answering">
+    <rect x="12" y="263" width="1016" height="282" rx="9" fill="#f3f7f9"/>
+    <rect x="28" y="275" width="27" height="27" rx="4" fill="#254e66"/>
+    <text class="panel-letter" x="41.5" y="295" text-anchor="middle">B</text>
+    <text class="heading" x="66" y="296">Answer a question on the school server</text>
+
+    <g class="connector flow">
+      <path d="M908 233V310H313V324"/>
+      <path d="M190 377H210"/>
+      <path d="M413 377H434"/>
+      <path d="M590 377H611"/>
+      <path d="M806 377H826"/>
+      <path d="M920 428V463"/>
+      <path d="M920 446H710V463"/>
+      <path d="M1012 205H1020V498H1014"/>
+    </g>
+    <text class="detail" x="696" y="300">Saved search index</text>
+
+    <g id="query">
+      <rect class="box" x="28" y="327" width="162" height="101" rx="5"/>
+      <text class="label" x="41" y="356">Teacher query</text>
+      <text class="detail" x="41" y="381">Class, subject,</text>
+      <text class="detail" x="41" y="403">medium, chapter</text>
+    </g>
+    <g id="hybrid-retrieval">
+      <rect class="box" x="213" y="327" width="200" height="101" rx="5"/>
+      <text class="label" x="226" y="356">Hybrid retrieval</text>
+      <text class="detail" x="226" y="381">BGE-M3 dense</text>
+      <text class="detail" x="226" y="403">BM25 keyword</text>
+    </g>
+    <g id="rank-fusion">
+      <rect class="box" x="437" y="327" width="153" height="101" rx="5"/>
+      <text class="label" x="450" y="356">Rank fusion</text>
+      <text class="detail" x="450" y="381">RRF, top 6</text>
+      <text class="detail" x="450" y="403">passages</text>
+    </g>
+    <g id="generation">
+      <rect class="box" x="614" y="327" width="192" height="101" rx="5"/>
+      <text class="label" x="627" y="354">Local generation</text>
+      <text class="detail" x="627" y="377">Ollama · Gemma 4</text>
+      <text class="detail" x="627" y="397">Cite, limit quoting</text>
+      <text class="detail" x="627" y="417">Optional vision retry</text>
+    </g>
+    <g id="browser">
+      <rect class="output" x="829" y="327" width="183" height="101" rx="5"/>
+      <text class="label" x="842" y="356">Teacher view</text>
+      <text class="detail" x="842" y="381">Cited answer or</text>
+      <text class="detail" x="842" y="403">coverage message</text>
+    </g>
+    <g id="worksheet-export">
+      <rect class="box" x="614" y="466" width="192" height="63" rx="5"/>
+      <text class="label" x="627" y="491">Worksheet PDF</text>
+      <text class="detail" x="627" y="515">With answer key</text>
+    </g>
+    <g id="citation-preview">
+      <rect class="box" x="829" y="466" width="183" height="63" rx="5"/>
+      <text class="label" x="842" y="491">Textbook view</text>
+      <text class="detail" x="842" y="515">PDF page or figure</text>
+    </g>
+  </g>
+</svg>

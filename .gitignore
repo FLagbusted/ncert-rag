@@ -1,6 +1,7 @@
 # Keep textbooks, indexes and local tenant data out of the code repositories
 data/
 *.pdf
+!docs/img/ncert-rag-architecture.pdf
 __pycache__/
 .pytest_cache/
 .env
